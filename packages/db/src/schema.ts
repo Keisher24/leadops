@@ -1,0 +1,444 @@
+import { CONSENT_LEDGER_PURPOSES, PIPELINE_STAGES, ROLES } from "@leadops/domain";
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  foreignKey,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () =>
+  timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date());
+
+/* ------------------------------------------------------------------------------------
+ * Authentication (managed by Better Auth; field names follow its core schema).
+ * ---------------------------------------------------------------------------------- */
+
+export const user = pgTable("user", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  image: text("image"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const session = pgTable(
+  "session",
+  {
+    id: text("id").primaryKey(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    token: text("token").notNull().unique(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+  },
+  (t) => [index("session_user_idx").on(t.userId)],
+);
+
+export const account = pgTable(
+  "account",
+  {
+    id: text("id").primaryKey(),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+    refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true }),
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("account_user_idx").on(t.userId)],
+);
+
+export const verification = pgTable(
+  "verification",
+  {
+    id: text("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("verification_identifier_idx").on(t.identifier)],
+);
+
+/* ------------------------------------------------------------------------------------
+ * Tenancy. Every business row carries workspace_id; child rows use composite foreign
+ * keys (workspace_id, parent_id) so a row can never reference another workspace's data.
+ * ---------------------------------------------------------------------------------- */
+
+export const roleEnum = pgEnum("membership_role", ROLES);
+
+export const workspace = pgTable("workspace", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  timeZone: text("time_zone").notNull().default("America/New_York"),
+  isDemo: boolean("is_demo").notNull().default(false),
+  createdAt: createdAt(),
+});
+
+export const membership = pgTable(
+  "membership",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: roleEnum("role").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("membership_workspace_user_uq").on(t.workspaceId, t.userId),
+    index("membership_user_idx").on(t.userId),
+  ],
+);
+
+/* ------------------------------------------------------------------------------------
+ * Versioned configuration. Published versions are immutable (trigger in migrations).
+ * ---------------------------------------------------------------------------------- */
+
+export const versionStatusEnum = pgEnum("version_status", ["draft", "published", "retired"]);
+
+export const formVersion = pgTable(
+  "form_version",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    formKey: text("form_key").notNull(),
+    version: integer("version").notNull(),
+    status: versionStatusEnum("status").notNull().default("draft"),
+    definition: jsonb("definition").notNull(),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    createdByUserId: text("created_by_user_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("form_version_key_uq").on(t.workspaceId, t.formKey, t.version),
+    unique("form_version_ws_id_uq").on(t.workspaceId, t.id),
+  ],
+);
+
+export const policyVersion = pgTable(
+  "policy_version",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    policyKey: text("policy_key").notNull(),
+    version: integer("version").notNull(),
+    status: versionStatusEnum("status").notNull().default("draft"),
+    definition: jsonb("definition").notNull(),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    createdByUserId: text("created_by_user_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("policy_version_key_uq").on(t.workspaceId, t.policyKey, t.version),
+    unique("policy_version_ws_id_uq").on(t.workspaceId, t.id),
+  ],
+);
+
+export const campaignStatusEnum = pgEnum("campaign_status", ["draft", "published", "archived"]);
+
+export const campaign = pgTable(
+  "campaign",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    /** Public URL slug (/f/[slug]); globally unique because the URL has no workspace. */
+    slug: text("slug").notNull().unique(),
+    name: text("name").notNull(),
+    status: campaignStatusEnum("status").notNull().default("draft"),
+    formVersionId: uuid("form_version_id").notNull(),
+    policyVersionId: uuid("policy_version_id").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("campaign_ws_id_uq").on(t.workspaceId, t.id),
+    foreignKey({
+      name: "campaign_form_version_fk",
+      columns: [t.workspaceId, t.formVersionId],
+      foreignColumns: [formVersion.workspaceId, formVersion.id],
+    }),
+    foreignKey({
+      name: "campaign_policy_version_fk",
+      columns: [t.workspaceId, t.policyVersionId],
+      foreignColumns: [policyVersion.workspaceId, policyVersion.id],
+    }),
+  ],
+);
+
+/* ------------------------------------------------------------------------------------
+ * Contacts, leads and submissions.
+ * ---------------------------------------------------------------------------------- */
+
+export const contact = pgTable(
+  "contact",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    fullName: text("full_name").notNull(),
+    emailNormalized: text("email_normalized").notNull(),
+    phoneE164: text("phone_e164"),
+    company: text("company"),
+    timeZone: text("time_zone"),
+    /** Set when inputs disagree about identity; never auto-merged. */
+    identityConflict: boolean("identity_conflict").notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("contact_ws_id_uq").on(t.workspaceId, t.id),
+    unique("contact_ws_email_uq").on(t.workspaceId, t.emailNormalized),
+    index("contact_ws_phone_idx").on(t.workspaceId, t.phoneE164),
+  ],
+);
+
+export const stageEnum = pgEnum("pipeline_stage", PIPELINE_STAGES);
+export const leadSourceEnum = pgEnum("lead_source", [
+  "web_form",
+  "manual",
+  "csv_import",
+  "meta_instant_form",
+]);
+
+export const lead = pgTable(
+  "lead",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    contactId: uuid("contact_id").notNull(),
+    campaignId: uuid("campaign_id"),
+    source: leadSourceEnum("source").notNull(),
+    stage: stageEnum("stage").notNull().default("new"),
+    assignedUserId: text("assigned_user_id").references(() => user.id, { onDelete: "set null" }),
+    nextActionAt: timestamp("next_action_at", { withTimezone: true }),
+    /** Optimistic concurrency version, incremented on every update. */
+    version: integer("version").notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("lead_ws_id_uq").on(t.workspaceId, t.id),
+    foreignKey({
+      name: "lead_contact_fk",
+      columns: [t.workspaceId, t.contactId],
+      foreignColumns: [contact.workspaceId, contact.id],
+    }),
+    foreignKey({
+      name: "lead_campaign_fk",
+      columns: [t.workspaceId, t.campaignId],
+      foreignColumns: [campaign.workspaceId, campaign.id],
+    }),
+    index("lead_ws_stage_created_idx").on(t.workspaceId, t.stage, t.createdAt.desc(), t.id),
+    index("lead_ws_next_action_idx").on(t.workspaceId, t.nextActionAt),
+    index("lead_ws_created_idx").on(t.workspaceId, t.createdAt.desc(), t.id),
+  ],
+);
+
+export const submission = pgTable(
+  "submission",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    leadId: uuid("lead_id").notNull(),
+    formVersionId: uuid("form_version_id").notNull(),
+    source: leadSourceEnum("source").notNull(),
+    /** Client-supplied key for safe network retries. */
+    idempotencyKey: text("idempotency_key"),
+    /** Source-system id (e.g. a native lead id) for cross-key dedupe. */
+    externalId: text("external_id"),
+    /** Hash of the canonical request body; same key + different hash => 409. */
+    requestHash: text("request_hash").notNull(),
+    /** Raw answers exactly as submitted (question id -> value). */
+    answers: jsonb("answers").notNull(),
+    /** Normalized fields derived from answers (email, phone, ...). */
+    normalized: jsonb("normalized").notNull(),
+    attribution: jsonb("attribution").notNull().default({}),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: "submission_lead_fk",
+      columns: [t.workspaceId, t.leadId],
+      foreignColumns: [lead.workspaceId, lead.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "submission_form_version_fk",
+      columns: [t.workspaceId, t.formVersionId],
+      foreignColumns: [formVersion.workspaceId, formVersion.id],
+    }),
+    uniqueIndex("submission_idempotency_uq")
+      .on(t.workspaceId, t.idempotencyKey)
+      .where(sql`${t.idempotencyKey} is not null`),
+    uniqueIndex("submission_external_uq")
+      .on(t.workspaceId, t.source, t.externalId)
+      .where(sql`${t.externalId} is not null`),
+    index("submission_lead_idx").on(t.workspaceId, t.leadId),
+  ],
+);
+
+export const consentPurposeEnum = pgEnum("consent_purpose", CONSENT_LEDGER_PURPOSES);
+export const consentActionEnum = pgEnum("consent_action", ["grant", "revoke"]);
+
+/** Append-only consent ledger; current state is the latest event per purpose. */
+export const consentEvent = pgTable(
+  "consent_event",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    contactId: uuid("contact_id").notNull(),
+    purpose: consentPurposeEnum("purpose").notNull(),
+    action: consentActionEnum("action").notNull(),
+    copyVersion: text("copy_version").notNull(),
+    origin: text("origin").notNull(),
+    submissionId: uuid("submission_id").references(() => submission.id, { onDelete: "set null" }),
+    actorUserId: text("actor_user_id").references(() => user.id, { onDelete: "set null" }),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: "consent_contact_fk",
+      columns: [t.workspaceId, t.contactId],
+      foreignColumns: [contact.workspaceId, contact.id],
+    }).onDelete("cascade"),
+    index("consent_contact_purpose_idx").on(t.workspaceId, t.contactId, t.purpose, t.occurredAt.desc()),
+  ],
+);
+
+export const actorTypeEnum = pgEnum("actor_type", ["user", "system", "prospect", "worker"]);
+
+/** Lead timeline. `details` holds safe, structured fields only (no raw free text). */
+export const activity = pgTable(
+  "activity",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    leadId: uuid("lead_id").notNull(),
+    type: text("type").notNull(),
+    actorType: actorTypeEnum("actor_type").notNull(),
+    actorUserId: text("actor_user_id").references(() => user.id, { onDelete: "set null" }),
+    details: jsonb("details").notNull().default({}),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: "activity_lead_fk",
+      columns: [t.workspaceId, t.leadId],
+      foreignColumns: [lead.workspaceId, lead.id],
+    }).onDelete("cascade"),
+    index("activity_lead_idx").on(t.workspaceId, t.leadId, t.occurredAt.desc()),
+  ],
+);
+
+/* ------------------------------------------------------------------------------------
+ * Reliability: transactional outbox, worker heartbeats and audit log.
+ * ---------------------------------------------------------------------------------- */
+
+export const jobStateEnum = pgEnum("job_state", ["pending", "running", "succeeded", "dead"]);
+
+export const outboxJob = pgTable(
+  "outbox_job",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").references(() => workspace.id, { onDelete: "cascade" }),
+    queue: text("queue").notNull(),
+    type: text("type").notNull(),
+    /** References only (ids, versions); never raw PII or free text. */
+    payload: jsonb("payload").notNull(),
+    /** Optional producer key: one job per (type, dedupe_key). */
+    dedupeKey: text("dedupe_key"),
+    state: jobStateEnum("state").notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    maxAttempts: integer("max_attempts").notNull().default(8),
+    runAt: timestamp("run_at", { withTimezone: true }).notNull().defaultNow(),
+    lockedBy: text("locked_by"),
+    lockedUntil: timestamp("locked_until", { withTimezone: true }),
+    lastError: text("last_error"),
+    correlationId: text("correlation_id").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("outbox_dedupe_uq").on(t.type, t.dedupeKey).where(sql`${t.dedupeKey} is not null`),
+    index("outbox_pending_idx").on(t.queue, t.runAt).where(sql`${t.state} = 'pending'`),
+    index("outbox_running_lease_idx").on(t.lockedUntil).where(sql`${t.state} = 'running'`),
+    index("outbox_ws_state_idx").on(t.workspaceId, t.state),
+  ],
+);
+
+export const workerHeartbeat = pgTable(
+  "worker_heartbeat",
+  {
+    workerId: text("worker_id").notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull(),
+    queues: text("queues").array().notNull(),
+  },
+  (t) => [primaryKey({ name: "worker_heartbeat_pk", columns: [t.workerId] })],
+);
+
+export const auditEvent = pgTable(
+  "audit_event",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").references(() => workspace.id, { onDelete: "cascade" }),
+    actorType: actorTypeEnum("actor_type").notNull(),
+    actorUserId: text("actor_user_id").references(() => user.id, { onDelete: "set null" }),
+    action: text("action").notNull(),
+    targetType: text("target_type").notNull(),
+    targetId: text("target_id"),
+    correlationId: text("correlation_id"),
+    details: jsonb("details").notNull().default({}),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("audit_ws_time_idx").on(t.workspaceId, t.occurredAt.desc())],
+);

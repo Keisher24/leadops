@@ -43,22 +43,22 @@ Workspace-scoped foreign keys and unique constraints; normalized email/phone ind
 
 ## HTTP surface (versioned)
 
-| Route | Contract |
-|---|---|
-| GET /api/v1/funnels/:slug | published questions/branding, no private config |
-| POST /api/v1/funnels/:slug/submissions | idempotency key, schema version, answers, attribution, consent; 201 receipt with opaque confirmation token; 400/422 validation, 409 conflict, 429 abuse |
-| GET /api/v1/receipts/:token | safe requested-guide status only; token expiry and scope |
-| GET /api/v1/leads | auth; cursor, filters, search; stable order |
-| POST /api/v1/leads | auth; manual ingest through same validation |
-| GET/PATCH /api/v1/leads/:id | auth/ownership; revision check, reject unauthorized fields |
-| POST /api/v1/leads/:id/{notes,stage,override,requalify,follow-up} | scoped command, audit event, transactional state changes |
-| POST /api/v1/imports | authenticated validated CSV, asynchronous job; progress and row errors |
-| POST /api/v1/leads/:id/call-requests | approved/sandbox request; 202 job + status |
-| POST /api/v1/call-requests/:id/approve | role, consent, suppression and budget checks, idempotent |
-| GET /api/v1/availability | scoped scheduling and timezone |
-| POST /api/v1/bookings | consented lead & selected valid slot, atomic reservation, provider reconciliation |
-| POST /api/v1/webhooks/{meta,voice,email,calendar} | provider-specific auth, persist/dedupe, fast ACK, async processing |
-| GET /healthz, /readyz | liveness and DB/worker readiness without secrets |
+| Route                                                             | Contract                                                                                                                                                |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET /api/v1/funnels/:slug                                         | published questions/branding, no private config                                                                                                         |
+| POST /api/v1/funnels/:slug/submissions                            | idempotency key, schema version, answers, attribution, consent; 201 receipt with opaque confirmation token; 400/422 validation, 409 conflict, 429 abuse |
+| GET /api/v1/receipts/:token                                       | safe requested-guide status only; token expiry and scope                                                                                                |
+| GET /api/v1/leads                                                 | auth; cursor, filters, search; stable order                                                                                                             |
+| POST /api/v1/leads                                                | auth; manual ingest through same validation                                                                                                             |
+| GET/PATCH /api/v1/leads/:id                                       | auth/ownership; revision check, reject unauthorized fields                                                                                              |
+| POST /api/v1/leads/:id/{notes,stage,override,requalify,follow-up} | scoped command, audit event, transactional state changes                                                                                                |
+| POST /api/v1/imports                                              | authenticated validated CSV, asynchronous job; progress and row errors                                                                                  |
+| POST /api/v1/leads/:id/call-requests                              | approved/sandbox request; 202 job + status                                                                                                              |
+| POST /api/v1/call-requests/:id/approve                            | role, consent, suppression and budget checks, idempotent                                                                                                |
+| GET /api/v1/availability                                          | scoped scheduling and timezone                                                                                                                          |
+| POST /api/v1/bookings                                             | consented lead & selected valid slot, atomic reservation, provider reconciliation                                                                       |
+| POST /api/v1/webhooks/{meta,voice,email,calendar}                 | provider-specific auth, persist/dedupe, fast ACK, async processing                                                                                      |
+| GET /healthz, /readyz                                             | liveness and DB/worker readiness without secrets                                                                                                        |
 
 Document OpenAPI or equivalent typed contracts/error codes. Validate all input at boundaries. Authenticate staff sessions and protect mutations from CSRF; limit anonymous input size, request rate and abuse; protect imports from malformed CSV/formula injection; encode/escape rendered user text; avoid raw HTML. Authorization on all resource access including exports and jobs. Use secrets manager/env, .env.example placeholders, no keys in logs. Limit provider outbound endpoints (no arbitrary user-specified URLs). Audit changes to permissions, policies, overrides and external actions.
 

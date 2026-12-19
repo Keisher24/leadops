@@ -1,0 +1,20 @@
+{
+  "name": "@leadops/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=../../.env src/main.ts",
+    "start": "tsx --env-file-if-exists=../../.env src/main.ts",
+    "enqueue:ping": "tsx --env-file-if-exists=../../.env src/enqueue-ping.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@leadops/config": "workspace:*",
+    "@leadops/db": "workspace:*",
+    "@leadops/domain": "workspace:*",
+    "pino": "10.4.0",
+    "tsx": "4.23.16",
+    "drizzle-orm": "0.45.4"
+  }
+}
