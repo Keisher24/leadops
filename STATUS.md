@@ -5,7 +5,7 @@ As of 2026-12-19: M1 (repository foundation) is implemented on branch `chore/m1-
 | Milestone | State | Evidence |
 |---|---|---|
 | M0 — product specification | Complete | README and docs in repository |
-| M1 — repository foundation | Implemented, PR open for owner review | Branch `chore/m1-bootstrap`; local results in [docs/results/M1.md](docs/results/M1.md); decisions in [ADR 0001](docs/adr/0001-foundation-stack.md) |
+| M1 — repository foundation | Implemented, PR open for owner review | Branch `chore/m1-bootstrap`, [PR #1](https://github.com/Keisher24/leadops/pull/1); local results in [docs/results/M1.md](docs/results/M1.md); decisions in [ADR 0001](docs/adr/0001-foundation-stack.md) |
 | M2 — public funnel and durable ingestion | Not started (next) | — |
 | M3 — CRM and manual qualification | Not started | — |
 | M4 — AI extraction, ranking and evaluations | Not started | — |
