@@ -16,16 +16,16 @@ export function apiError(status: number, code: string, message: string) {
  * Wraps a route handler with authentication, permission checks and (for mutations) a
  * same-origin check. Handlers receive the server-derived actor.
  */
-export function withActor(
+export function withActor<Ctx = unknown>(
   options: { permission?: Permission; mutation?: boolean },
-  handler: (request: Request, actor: Actor) => Promise<Response>,
+  handler: (request: Request, actor: Actor, ctx: Ctx) => Promise<Response>,
 ) {
-  return async (request: Request): Promise<Response> => {
+  return async (request: Request, ctx: Ctx): Promise<Response> => {
     if (options.mutation && !isSameOrigin(request.headers, env().APP_URL)) {
       return apiError(403, "bad_origin", "Cross-origin request rejected.");
     }
     const decision = await authorizeRequest(options.permission);
     if (!decision.ok) return apiError(decision.status, decision.code, decision.message);
-    return handler(request, decision.actor);
+    return handler(request, decision.actor, ctx);
   };
 }

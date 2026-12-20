@@ -52,9 +52,7 @@ describe("loadWorkerEnv", () => {
     const env = loadWorkerEnv({ ...worker, WORKER_CONCURRENCY: "8" });
     expect(env.WORKER_CONCURRENCY).toBe(8);
     expect(env.WORKER_LEASE_MS).toBe(60_000);
-    expect(() => loadWorkerEnv({ ...worker, WORKER_CONCURRENCY: "0" })).toThrow(
-      ConfigError,
-    );
+    expect(() => loadWorkerEnv({ ...worker, WORKER_CONCURRENCY: "0" })).toThrow(ConfigError);
   });
 });
 

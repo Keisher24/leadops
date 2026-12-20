@@ -1,4 +1,4 @@
-import { getQueueStats, getWorkerStatus, getWorkspaceOverview } from "@leadops/db";
+import { getQueueStats, getWorkerStatus, getWorkspaceOverview, listRecentSubmissions } from "@leadops/db";
 import { can, PIPELINE_STAGES, permissionsFor, ROLE_LABELS, STAGE_LABELS } from "@leadops/domain";
 import type { Metadata } from "next";
 import { ScrollRegion } from "@/components/scroll-region";
@@ -9,6 +9,7 @@ import { resolveActor } from "@/lib/server/actor";
 import { getDb } from "@/lib/server/db";
 import { env } from "@/lib/server/env";
 import { PipelineCheckButton } from "./pipeline-check-button";
+import { RecentSubmissions } from "./recent-submissions";
 
 export const metadata: Metadata = { title: "Overview" };
 export const dynamic = "force-dynamic";
@@ -30,10 +31,11 @@ export default async function OverviewPage() {
   const db = getDb();
   const now = new Date();
   const config = env();
-  const [overview, queue, worker] = await Promise.all([
+  const [overview, queue, worker, recent] = await Promise.all([
     getWorkspaceOverview(db, actor.workspaceId, now),
     getQueueStats(db, actor.workspaceId, now),
     getWorkerStatus(db, 30_000, now),
+    listRecentSubmissions(db, actor.workspaceId, 8),
   ]);
   if (!overview) return null;
 
@@ -209,6 +211,13 @@ export default async function OverviewPage() {
         </div>
       </div>
 
+      <RecentSubmissions
+        rows={recent}
+        canRetry={can(actor.role, "leads.write")}
+        relative={(d) => relative(d, now)}
+        campaignPath={overview.campaigns[0] ? `/f/${overview.campaigns[0].slug}` : null}
+      />
+
       <Card>
         <CardHeader>
           <CardTitle>Campaigns</CardTitle>
@@ -251,7 +260,19 @@ export default async function OverviewPage() {
                     <tr key={c.id} className="border-b last:border-0">
                       <td className="py-2 pr-3">
                         <div className="font-medium">{c.name}</div>
-                        <div className="font-mono text-xs text-muted-foreground">/f/{c.slug}</div>
+                        {c.status === "published" ? (
+                          <a
+                            href={`/f/${c.slug}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-mono text-xs text-primary underline-offset-4 hover:underline"
+                          >
+                            /f/{c.slug}
+                            <span className="sr-only"> (opens public page in a new tab)</span>
+                          </a>
+                        ) : (
+                          <div className="font-mono text-xs text-muted-foreground">/f/{c.slug}</div>
+                        )}
                       </td>
                       <td className="py-2 pr-3">
                         <Badge variant={c.status === "published" ? "success" : "secondary"}>{c.status}</Badge>

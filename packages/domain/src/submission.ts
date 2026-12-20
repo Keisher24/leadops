@@ -34,9 +34,19 @@ export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
 /** Prospect-facing wording: truthful about what we know, never claims delivery early. */
 export const DELIVERY_STATUS_LABELS: Record<DeliveryStatus, string> = {
   queued: "Queued for sending",
-  accepted: "Sent to your inbox",
+  accepted: "Sent",
   delivered: "Delivered",
   failed: "Could not be emailed",
   needs_review: "Sending is being checked",
   skipped_duplicate: "Already sent recently",
+};
+
+/** Staff-facing wording for the CRM: precise about what the provider confirmed. */
+export const DELIVERY_STATUS_STAFF_LABELS: Record<DeliveryStatus, string> = {
+  queued: "Queued",
+  accepted: "Accepted by provider",
+  delivered: "Delivered",
+  failed: "Failed",
+  needs_review: "Needs review",
+  skipped_duplicate: "Not resent (sent recently)",
 };

@@ -41,7 +41,12 @@ const webSchema = baseSchema.extend(receiptSchema.shape).extend({
   /** Shows synthetic demo credentials on the sign-in page. Never enable with real users. */
   DEMO_MODE: bool.default(false),
   /** A lead who resubmits within this window is not emailed the guide again. */
-  GUIDE_RESEND_WINDOW_HOURS: z.coerce.number().int().min(0).max(24 * 30).default(24),
+  GUIDE_RESEND_WINDOW_HOURS: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(24 * 30)
+    .default(24),
   /** Per-client-address limit on public funnel submissions (per web process). */
   SUBMISSION_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(10_000).default(10),
 });
