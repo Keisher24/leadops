@@ -282,6 +282,9 @@ importers:
       '@leadops/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@leadops/integrations':
+        specifier: workspace:*
+        version: link:../../packages/integrations
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(kysely@0.29.10)(pg@8.23.1)
