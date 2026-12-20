@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
   claimJobs,
@@ -67,6 +67,20 @@ describe("claiming", () => {
     const ids = claims.flat().map((j) => j.id);
     expect(ids).toHaveLength(60);
     expect(new Set(ids).size).toBe(60);
+  });
+
+  it("makes DB-defaulted jobs claimable immediately (run_at has millisecond precision)", async () => {
+    for (let i = 0; i < 20; i++) {
+      await db
+        .insert(outboxJob)
+        .values({ queue: "system", type: "system.ping", payload: {}, correlationId: "c" });
+    }
+    const rows = await db.execute<{ sub_ms: number }>(
+      sql`select (extract(microseconds from run_at)::int % 1000) as sub_ms from outbox_job`,
+    );
+    expect(rows.rows.every((r) => Number(r.sub_ms) === 0)).toBe(true);
+    const claimed = await claimJobs(db, { workerId: "w", queues: ["system"], limit: 50, leaseMs: 30_000 });
+    expect(claimed).toHaveLength(20);
   });
 
   it("skips jobs scheduled in the future and other queues", async () => {

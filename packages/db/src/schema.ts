@@ -398,7 +398,11 @@ export const outboxJob = pgTable(
     state: jobStateEnum("state").notNull().default("pending"),
     attempts: integer("attempts").notNull().default(0),
     maxAttempts: integer("max_attempts").notNull().default(8),
-    runAt: timestamp("run_at", { withTimezone: true }).notNull().defaultNow(),
+    // Millisecond precision so DB-generated times compare correctly with JS Dates used
+    // by claimers (a microsecond default could look "in the future" for up to 1 ms).
+    runAt: timestamp("run_at", { withTimezone: true })
+      .notNull()
+      .default(sql`date_trunc('milliseconds', now())`),
     lockedBy: text("locked_by"),
     lockedUntil: timestamp("locked_until", { withTimezone: true }),
     lastError: text("last_error"),

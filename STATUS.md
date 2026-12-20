@@ -2,6 +2,11 @@
 
 As of 2026-12-19: M1 (repository foundation) is implemented on branch `chore/m1-bootstrap` and awaiting owner review. No funnel, CRM, qualification, booking or voice features exist yet.
 
+Current state (resumed after the owner's pause):
+- [PR #1](https://github.com/Keisher24/leadops/pull/1) is open, mergeable and has CI passing. It awaits owner review; merging requires owner authorization.
+- Worktree: `/Users/enrayliu/orca/workspaces/leadops/LeadOps`, branch `chore/m1-bootstrap`.
+- Re-verification after the pause found an intermittent outbox timing bug. It is fixed by migration `0002_outbox_run_at_ms.sql` with a regression test (details below).
+
 | Milestone | State | Evidence |
 |---|---|---|
 | M0 — product specification | Complete | README and docs in repository |
@@ -42,10 +47,19 @@ Apple M5 / macOS 26.6 / Node 26.13.0 / pnpm 12.30.1 / PostgreSQL 18.7:
 
 - `pnpm lint`, `pnpm typecheck` and `pnpm build`: pass.
 - `pnpm test`: 87 passed.
-- `pnpm test:integration`: 38 passed.
+- `pnpm test:integration`: 39 passed (8 consecutive runs after the timing fix).
 - `pnpm test:e2e`: 22 passed, with zero critical or serious axe violations at 360, 768 and 1440 px.
 
 CI results: see the PR checks.
+
+## Fix found during re-verification
+
+One integration run failed intermittently (`dead-letters jobs with an invalid payload`).
+
+- **Cause:** `outbox_job.run_at` defaulted to `now()` with microsecond precision, while claimers compare against JavaScript `Date` values with millisecond precision. A job inserted via the column default could look "in the future" for up to 1 ms and be skipped until the next poll.
+- **Fix:** migration `0002_outbox_run_at_ms.sql` sets the default to `date_trunc('milliseconds', now())`.
+- **Regression test:** asserts DB-defaulted jobs have no sub-millisecond component and are claimable immediately.
+- `enqueueJob` was not affected, because it always sets `run_at` from JS.
 
 ## Known limitations
 
