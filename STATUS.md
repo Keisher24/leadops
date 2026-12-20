@@ -1,24 +1,68 @@
 # Implementation status
 
-As of 2026-12-19: M1 (repository foundation) is implemented on branch `chore/m1-bootstrap` and awaiting owner review. No funnel, CRM, qualification, booking or voice features exist yet.
+As of 2026-12-19: M1 is merged into `main` (squash commit `87fbc8c`, [PR #1](https://github.com/Keisher24/leadops/pull/1)). M2 (public funnel and durable ingestion) is implemented on branch `feat/m2-funnel-capture` and awaits owner review in [PR #2](https://github.com/Keisher24/leadops/pull/2). No CRM screens, qualification, booking or voice features exist yet.
 
-Current state (resumed after the owner's pause):
-- [PR #1](https://github.com/Keisher24/leadops/pull/1) is open, mergeable and has CI passing. It awaits owner review; merging requires owner authorization.
-- Worktree: `/Users/enrayliu/orca/workspaces/leadops/LeadOps`, branch `chore/m1-bootstrap`.
-- Re-verification after the pause found an intermittent outbox timing bug. It is fixed by migration `0002_outbox_run_at_ms.sql` with a regression test (details below).
+- Worktree: `/Users/enrayliu/orca/workspaces/leadops/LeadOps`, branch `feat/m2-funnel-capture` (from `main` at `87fbc8c`).
 
 | Milestone | State | Evidence |
 |---|---|---|
 | M0 — product specification | Complete | README and docs in repository |
-| M1 — repository foundation | Implemented, PR open for owner review | Branch `chore/m1-bootstrap`, [PR #1](https://github.com/Keisher24/leadops/pull/1); local results in [docs/results/M1.md](docs/results/M1.md); decisions in [ADR 0001](docs/adr/0001-foundation-stack.md) |
-| M2 — public funnel and durable ingestion | Not started (next) | — |
-| M3 — CRM and manual qualification | Not started | — |
+| M1 — repository foundation | Merged (`87fbc8c`) | [PR #1](https://github.com/Keisher24/leadops/pull/1); [docs/results/M1.md](docs/results/M1.md); [ADR 0001](docs/adr/0001-foundation-stack.md) |
+| M2 — public funnel and durable ingestion | Implemented, PR open for owner review | Branch `feat/m2-funnel-capture`, [PR #2](https://github.com/Keisher24/leadops/pull/2); [docs/results/M2.md](docs/results/M2.md); [ADR 0002](docs/adr/0002-funnel-ingestion-and-receipts.md) |
+| M3 — CRM and manual qualification | Not started (next) | — |
 | M4 — AI extraction, ranking and evaluations | Not started | — |
 | M5 — communications and booking | Not started | — |
 | M6 — Meta integration fixtures, analytics and core scale verification | Not started | — |
 | M7 — optional voice setter simulator and adapter | Deferred until core OS verified | — |
 | M8 — optional voice receptionist simulator and adapter | Deferred until core OS verified | — |
 | M9 — portfolio delivery and pilot | Not started | — |
+
+## M2 — completed tasks
+
+- **Public funnel (`/f/[slug]`):** an original, responsive landing page:
+  - Offer, contents, audience, how it works, FAQ and privacy footer.
+  - An explicitly labelled **demo video slot** with no fake play control, plus a full transcript.
+  - No fake claims, testimonials, timers or third-party trackers.
+- **Questionnaire (`/f/[slug]/apply`):** a multi-step form generated from the published form version.
+  - Progress indicator, inline validation from the shared domain validator, and focus moved to each step heading.
+  - Draft persisted in `sessionStorage`, with an idempotency key per session.
+  - A review step with edit links.
+  - E.164 phone input with a country selector, a time zone selector (detected, but shown for confirmation) and separate, unticked consent checkboxes.
+  - A honeypot field.
+- **Attribution:** first and last touch UTM parameters plus the landing path, stored per campaign in `localStorage` and sent with the submission. Click identifiers are not collected.
+- **Durable ingestion (`POST /api/v1/funnels/:slug/submissions`):**
+  - Server-side validation, then one transaction writing the contact, lead, immutable submission, consent events, activity, delivery and outbox job. The response is sent after commit.
+  - Status codes: 201 new receipt, 200 idempotent replay, 409 key conflict or form version changed, 422 field errors, 400, 403 (cross-origin), 413, 415 and 429.
+  - Advisory locks make replays and the guide resend window race-free.
+  - Identity conflicts are flagged, never merged.
+- **Receipts:** stateless signed tokens (`RECEIPT_SIGNING_SECRET`).
+  - `/f/[slug]/thanks?r=<token>` shows "Your request is received; check your inbox for your guide." with live, truthful status and no PII in the URL.
+  - `GET /api/v1/receipts/:token` returns safe fields only.
+  - `GET /g/:token` downloads the guide as a fallback, serving it from outside `public/`.
+- **Guide delivery:** the worker's `guide.deliver` job runs through the Mail port (mock adapter).
+  - Idempotent, with conditional transitions.
+  - Outcomes: accepted (flagged simulated), failed, needs_review (an uncertain outcome is never resent) and retry with backoff.
+  - Resends within `GUIDE_RESEND_WINDOW_HOURS` are skipped.
+- **CRM visibility:** a "Recent submissions" card on the overview shows staff-accurate delivery status, error code, a simulated flag and identity conflicts. Owners and setters get a Resend action (`POST /api/v1/deliveries/:id/retry`, audited); reviewers are denied. On phones the card renders as a list of cards.
+- **Lead magnet:** an original five-page demo PDF, generated reproducibly by `apps/web/scripts/generate-demo-guide.mjs`.
+- **Database:** migration `0003_delivery.sql` adds the `delivery` table with composite workspace foreign keys, plus `submission_ws_id_uq`. Seeded leads get simulated delivery rows.
+
+## M2 — test evidence (local, 2026-12-19; details in docs/results/M2.md)
+
+- `pnpm lint`, `pnpm typecheck` and `pnpm build`: pass.
+- `pnpm test`: 109 passed.
+- `pnpm test:integration`: 67 passed (3 consecutive runs).
+- `pnpm test:e2e`: 33 passed, with zero serious or critical axe violations on the funnel pages at 360, 768 and 1440 px.
+
+CI results: see the PR checks.
+
+## M2 — known limitations
+
+- **Rate limiting:** in memory, per process, keyed on `X-Forwarded-For`. It adds abuse friction but is not a security boundary.
+- **Mock mail:** its idempotency ledger is in memory (see ADR 0002), and no real email is sent anywhere.
+- **Placeholder content:** demo video slot (no video yet) and a demo PDF, until the owner supplies assets.
+- **One lead magnet:** campaigns don't choose their own yet; that comes with campaign settings.
+- **Load targets:** not measured yet (M6).
 
 ## M1 — completed tasks
 
@@ -52,7 +96,7 @@ Apple M5 / macOS 26.6 / Node 26.13.0 / pnpm 12.30.1 / PostgreSQL 18.7:
 
 CI results: see the PR checks.
 
-## Fix found during re-verification
+## M1 — fix found during re-verification
 
 One integration run failed intermittently (`dead-letters jobs with an invalid payload`).
 
@@ -61,25 +105,30 @@ One integration run failed intermittently (`dead-letters jobs with an invalid pa
 - **Regression test:** asserts DB-defaulted jobs have no sub-millisecond component and are claimable immediately.
 - `enqueueJob` was not affected, because it always sets `run_at` from JS.
 
-## Known limitations
+## Known limitations (general)
 
 - Docker Compose was not run locally (no Docker on the dev machine); CI validates the compose file.
-- No load or performance measurements yet (M6).
 - No workspace switcher for multi-membership users.
 - Dark mode is defined but has no toggle and has not been reviewed.
 
 ## Next task
 
-M2 `feat: capture funnel leads reliably`:
-- `/f/[slug]` landing page with a demo VSL slot and an original placeholder PDF.
-- Multi-step questionnaire driven by the published form version.
-- `POST /api/v1/funnels/:slug/submissions`: idempotency key, server-side validation, transactional lead + submission + consent + outbox write.
-- Opaque confirmation receipt, guide delivery job using the mock Mail adapter, UTM attribution, dedupe, E2E.
+M3 `feat: manage and rank leads in CRM`:
+- Lead list, detail and pipeline views using real data.
+- Manual add and CSV import.
+- Deterministic policy scoring with reasons.
+- History, override with a reason, and permissions.
 
 ## Blockers / owner inputs pending
 
-Final offer, target ICP, logo/colors, VSL, lead magnet PDF, qualification cutoffs, privacy/contact wording, desired hosting/providers. Fictional demo content is used until they arrive. The crafted-ui design skill was available and applied. No production claims or outbound activity.
+Final offer, target ICP, logo/colors, VSL (captioned), lead magnet PDF, qualification cutoffs, privacy/contact wording, desired hosting/providers. Fictional demo content is used until they arrive. The crafted-ui design skill was applied. No production claims or outbound activity.
 
 ## Resume
 
-Run `pnpm install`, then `pnpm db:local` (or `docker compose up -d db`), then `pnpm db:setup`, then `pnpm dev`. Compare this file against `git log` and the PR checks before starting M2.
+1. Run `pnpm install`.
+2. Start the database: `pnpm db:local` (or `docker compose up -d db`).
+3. Run `pnpm db:setup` (or `pnpm db:reset` to rebuild the database).
+4. Set `RECEIPT_SIGNING_SECRET` in `.env`.
+5. Run `pnpm dev`.
+
+Try the funnel at http://localhost:3000/f/agency-guide?utm_source=demo&utm_medium=paid_social&utm_campaign=agency_guide. Compare this file against `git log` and the PR checks before starting M3.

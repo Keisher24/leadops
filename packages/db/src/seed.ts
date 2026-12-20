@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { DEFAULT_FORM, DEFAULT_POLICY, type Role } from "@leadops/domain";
+import { DEFAULT_FORM, DEFAULT_LEAD_MAGNET_ID, DEFAULT_POLICY, type Role } from "@leadops/domain";
 import { hashPassword } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 import type { Database } from "./client";
@@ -9,6 +9,7 @@ import {
   campaign,
   consentEvent,
   contact,
+  delivery,
   formVersion,
   lead,
   membership,
@@ -271,6 +272,21 @@ async function insertSeedLead(
     })
     .returning({ id: submission.id });
   if (!s) throw new Error("submission insert failed");
+  // Seeded guide emails were "sent" by the mock adapter; label them simulated.
+  await tx.insert(delivery).values({
+    workspaceId,
+    leadId: l.id,
+    contactId: c.id,
+    submissionId: s.id,
+    artifact: DEFAULT_LEAD_MAGNET_ID,
+    status: "accepted",
+    provider: "mock-mail",
+    providerMessageId: `seed-${s.id}`,
+    simulated: true,
+    acceptedAt: createdAt,
+    createdAt,
+    updatedAt: createdAt,
+  });
   if (seedLead.consents.length > 0) {
     await tx.insert(consentEvent).values(
       seedLead.consents.map((purpose) => ({

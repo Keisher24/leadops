@@ -1,9 +1,11 @@
 import { enqueueJob, getWorkerStatus, schema, upsertHeartbeat } from "@leadops/db";
 import { createTestDb, truncateAll } from "@leadops/db/testing";
+import { createReceiptSigner } from "@leadops/domain/server";
+import { MockMailAdapter } from "@leadops/integrations";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { Dispatcher, type DispatcherOptions } from "./dispatcher";
-import { defaultHandlers, type HandlerRegistry, type HandlerResult } from "./handlers";
+import { createHandlers, type HandlerRegistry, type HandlerResult } from "./handlers";
 
 const { db, close } = createTestDb();
 afterAll(close);
@@ -14,10 +16,16 @@ beforeEach(async () => {
   wsId = ws?.id ?? "";
 });
 
+const defaultHandlers = createHandlers({
+  mail: new MockMailAdapter(),
+  receiptSigner: createReceiptSigner("test-receipt-secret-".repeat(3)),
+  appUrl: "http://localhost:3000",
+});
+
 function dispatcher(overrides: Partial<DispatcherOptions> = {}, results?: HandlerResult[]) {
   const queue = [...(results ?? [])];
   const handlers: HandlerRegistry = results
-    ? { "system.ping": async () => queue.shift() ?? { kind: "success" } }
+    ? { ...defaultHandlers, "system.ping": async () => queue.shift() ?? { kind: "success" } }
     : defaultHandlers;
   return new Dispatcher({
     db,
@@ -111,6 +119,7 @@ describe("Dispatcher", () => {
   it("treats handler exceptions as retryable and stops at max attempts", async () => {
     await enqueue(2);
     const throwing: HandlerRegistry = {
+      ...defaultHandlers,
       "system.ping": async () => {
         throw new Error("boom");
       },
@@ -133,6 +142,7 @@ describe("Dispatcher", () => {
     for (let i = 0; i < 40; i++) await enqueue();
     let calls = 0;
     const counting: HandlerRegistry = {
+      ...defaultHandlers,
       "system.ping": async () => {
         calls++;
         await new Promise((r) => setTimeout(r, 5));

@@ -3,7 +3,7 @@ import { z } from "zod";
 /**
  * Validated runtime configuration.
  *
- * Every integration defaults to its deterministic mock. M1 ships no live adapters,
+ * Every integration defaults to its deterministic mock. No live adapters ship yet,
  * so the provider enums only accept "mock"; adding a live value later must be paired
  * with `LIVE_INTEGRATIONS_ENABLED=true` (enforced below) and an owner decision.
  */
@@ -30,14 +30,28 @@ const baseSchema = z.object({
   CALENDAR_PROVIDER: providerMode.default("mock"),
 });
 
-const webSchema = baseSchema.extend({
+/** Shared by web (issues receipts) and worker (puts the guide link in the email). */
+const receiptSchema = z.object({
   APP_URL: z.string().url().default("http://localhost:3000"),
+  RECEIPT_SIGNING_SECRET: z.string().min(32, "RECEIPT_SIGNING_SECRET must be at least 32 characters"),
+});
+
+const webSchema = baseSchema.extend(receiptSchema.shape).extend({
   BETTER_AUTH_SECRET: z.string().min(32, "BETTER_AUTH_SECRET must be at least 32 characters"),
   /** Shows synthetic demo credentials on the sign-in page. Never enable with real users. */
   DEMO_MODE: bool.default(false),
+  /** A lead who resubmits within this window is not emailed the guide again. */
+  GUIDE_RESEND_WINDOW_HOURS: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(24 * 30)
+    .default(24),
+  /** Per-client-address limit on public funnel submissions (per web process). */
+  SUBMISSION_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(10_000).default(10),
 });
 
-const workerSchema = baseSchema.extend({
+const workerSchema = baseSchema.extend(receiptSchema.shape).extend({
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(64).default(4),
   WORKER_POLL_INTERVAL_MS: z.coerce.number().int().min(50).max(60_000).default(1000),
   WORKER_LEASE_MS: z.coerce.number().int().min(1000).max(3_600_000).default(60_000),
@@ -95,7 +109,7 @@ export function loadWorkerEnv(source: Source = process.env): WorkerEnv {
   return parse(workerSchema, source);
 }
 
-const SECRET_KEYS = new Set(["BETTER_AUTH_SECRET"]);
+const SECRET_KEYS = new Set(["BETTER_AUTH_SECRET", "RECEIPT_SIGNING_SECRET"]);
 
 /** Safe-to-log configuration summary: secrets removed, DB credentials masked. */
 export function redactEnv(env: Record<string, unknown>): Record<string, unknown> {

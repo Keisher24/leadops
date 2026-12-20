@@ -134,6 +134,7 @@ export class Dispatcher {
           workspaceId: job.workspaceId,
           correlationId: job.correlationId,
           attempt: job.attempts,
+          maxAttempts: job.maxAttempts,
           db,
         });
       } catch (error) {

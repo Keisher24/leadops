@@ -4,7 +4,9 @@ import { ConfigError, loadWebEnv, loadWorkerEnv, redactEnv } from "./env";
 const base = {
   DATABASE_URL: "postgres://leadops:secret@localhost:5432/leadops",
   BETTER_AUTH_SECRET: "x".repeat(32),
+  RECEIPT_SIGNING_SECRET: "r".repeat(32),
 };
+const worker = { DATABASE_URL: base.DATABASE_URL, RECEIPT_SIGNING_SECRET: base.RECEIPT_SIGNING_SECRET };
 
 describe("loadWebEnv", () => {
   it("defaults every integration to mock and live integrations off", () => {
@@ -47,12 +49,26 @@ describe("loadWebEnv", () => {
 
 describe("loadWorkerEnv", () => {
   it("coerces and bounds numeric worker settings", () => {
-    const env = loadWorkerEnv({ DATABASE_URL: base.DATABASE_URL, WORKER_CONCURRENCY: "8" });
+    const env = loadWorkerEnv({ ...worker, WORKER_CONCURRENCY: "8" });
     expect(env.WORKER_CONCURRENCY).toBe(8);
     expect(env.WORKER_LEASE_MS).toBe(60_000);
-    expect(() => loadWorkerEnv({ DATABASE_URL: base.DATABASE_URL, WORKER_CONCURRENCY: "0" })).toThrow(
-      ConfigError,
-    );
+    expect(() => loadWorkerEnv({ ...worker, WORKER_CONCURRENCY: "0" })).toThrow(ConfigError);
+  });
+});
+
+describe("receipt and funnel settings", () => {
+  it("requires a receipt signing secret in web and worker", () => {
+    const { RECEIPT_SIGNING_SECRET: _r, ...noReceipt } = base;
+    expect(() => loadWebEnv(noReceipt)).toThrow(/RECEIPT_SIGNING_SECRET/);
+    expect(() => loadWorkerEnv({ DATABASE_URL: base.DATABASE_URL })).toThrow(/RECEIPT_SIGNING_SECRET/);
+    expect(loadWorkerEnv(worker).APP_URL).toBe("http://localhost:3000");
+  });
+
+  it("defaults the guide resend window and submission rate limit", () => {
+    const env = loadWebEnv(base);
+    expect(env.GUIDE_RESEND_WINDOW_HOURS).toBe(24);
+    expect(env.SUBMISSION_RATE_LIMIT_PER_MINUTE).toBe(10);
+    expect(() => loadWebEnv({ ...base, GUIDE_RESEND_WINDOW_HOURS: "-1" })).toThrow(ConfigError);
   });
 });
 
@@ -60,6 +76,7 @@ describe("redactEnv", () => {
   it("removes secrets and masks database passwords", () => {
     const redacted = redactEnv(loadWebEnv(base));
     expect(redacted.BETTER_AUTH_SECRET).toBe("[redacted]");
+    expect(redacted.RECEIPT_SIGNING_SECRET).toBe("[redacted]");
     expect(String(redacted.DATABASE_URL)).not.toContain("secret");
     expect(String(redacted.DATABASE_URL)).toContain("***");
   });

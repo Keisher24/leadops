@@ -1,4 +1,4 @@
-import { CONSENT_LEDGER_PURPOSES, PIPELINE_STAGES, ROLES } from "@leadops/domain";
+import { CONSENT_LEDGER_PURPOSES, DELIVERY_STATUSES, PIPELINE_STAGES, ROLES } from "@leadops/domain";
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -318,6 +318,7 @@ export const submission = pgTable(
       .on(t.workspaceId, t.source, t.externalId)
       .where(sql`${t.externalId} is not null`),
     index("submission_lead_idx").on(t.workspaceId, t.leadId),
+    unique("submission_ws_id_uq").on(t.workspaceId, t.id),
   ],
 );
 
@@ -375,6 +376,64 @@ export const activity = pgTable(
       foreignColumns: [lead.workspaceId, lead.id],
     }).onDelete("cascade"),
     index("activity_lead_idx").on(t.workspaceId, t.leadId, t.occurredAt.desc()),
+  ],
+);
+
+/* ------------------------------------------------------------------------------------
+ * Lead-magnet delivery. One row per (submission, artifact); the outbox job carries only
+ * the delivery id. `status` is what we truthfully know: "accepted" means the provider
+ * took the message, never that it reached the inbox.
+ * ---------------------------------------------------------------------------------- */
+
+export const deliveryStatusEnum = pgEnum("delivery_status", DELIVERY_STATUSES);
+export const deliveryChannelEnum = pgEnum("delivery_channel", ["email"]);
+
+export const delivery = pgTable(
+  "delivery",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    leadId: uuid("lead_id").notNull(),
+    contactId: uuid("contact_id").notNull(),
+    submissionId: uuid("submission_id").notNull(),
+    /** Lead-magnet identifier from the server-side catalogue (never a user-supplied URL). */
+    artifact: text("artifact").notNull(),
+    channel: deliveryChannelEnum("channel").notNull().default("email"),
+    status: deliveryStatusEnum("status").notNull(),
+    /** Incremented by a manual retry so the provider idempotency key changes. */
+    sendGeneration: integer("send_generation").notNull().default(1),
+    provider: text("provider"),
+    providerMessageId: text("provider_message_id"),
+    /** True when a mock adapter handled the send (no real email left the system). */
+    simulated: boolean("simulated").notNull().default(false),
+    /** Machine-readable error code only (no provider payloads or addresses). */
+    lastErrorCode: text("last_error_code"),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("delivery_ws_id_uq").on(t.workspaceId, t.id),
+    unique("delivery_submission_artifact_uq").on(t.submissionId, t.artifact),
+    foreignKey({
+      name: "delivery_lead_fk",
+      columns: [t.workspaceId, t.leadId],
+      foreignColumns: [lead.workspaceId, lead.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "delivery_contact_fk",
+      columns: [t.workspaceId, t.contactId],
+      foreignColumns: [contact.workspaceId, contact.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "delivery_submission_fk",
+      columns: [t.workspaceId, t.submissionId],
+      foreignColumns: [submission.workspaceId, submission.id],
+    }).onDelete("cascade"),
+    index("delivery_contact_artifact_idx").on(t.workspaceId, t.contactId, t.artifact, t.createdAt.desc()),
+    index("delivery_ws_created_idx").on(t.workspaceId, t.createdAt.desc()),
   ],
 );
 

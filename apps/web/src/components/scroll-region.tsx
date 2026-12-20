@@ -19,7 +19,7 @@ export function ScrollRegion({
       // biome-ignore lint/a11y/noNoninteractiveTabindex: scrollable regions must be keyboard-focusable
       tabIndex={0}
       className={cn(
-        "overflow-x-auto rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+        "relative overflow-x-auto rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
         className,
       )}
     >

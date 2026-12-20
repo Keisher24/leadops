@@ -12,6 +12,8 @@ export type JobQueue = (typeof JOB_QUEUES)[number];
 export const jobPayloadSchemas = {
   /** Liveness probe for the job pipeline; no side effects. */
   "system.ping": z.object({ requestedBy: z.string().max(64).optional() }).strict(),
+  /** Email the requested lead magnet for one delivery record. */
+  "guide.deliver": z.object({ deliveryId: z.uuid() }).strict(),
 } as const;
 
 export type JobType = keyof typeof jobPayloadSchemas;
@@ -19,6 +21,7 @@ export type JobPayload<T extends JobType> = z.infer<(typeof jobPayloadSchemas)[T
 
 export const JOB_TYPE_QUEUE: Record<JobType, JobQueue> = {
   "system.ping": "system",
+  "guide.deliver": "email",
 };
 
 export function isJobType(value: string): value is JobType {
