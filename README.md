@@ -2,7 +2,16 @@
 
 A portfolio project that turns an ad click into a traceable, qualified sales opportunity. The initial demo needs no real ads, API credentials, phone calls or paid infrastructure.
 
-**Status: M1 (repository foundation) implemented.** You can run the local workspace: authenticated staff sign-in with roles, a seeded synthetic workspace, the database with migrations and invariants, the background worker with a transactional outbox, mock integration contracts and CI. The public funnel, CRM screens, qualification, booking and voice modules are not built yet. No deployment or benchmarks exist. See [STATUS.md](STATUS.md).
+**Status: M1 (foundation) merged; M2 (public funnel and durable ingestion) implemented, in review.** You can run the public campaign funnel locally:
+
+- A landing page with a labelled demo video slot and transcript.
+- A multi-step questionnaire with UTM attribution.
+- Idempotent, transactional submission ingest.
+- A confirmation page with truthful guide-email status and a private PDF download.
+- Guide delivery through the background worker using a mock mail adapter.
+- A staff overview showing each submission's delivery state, with a Resend action.
+
+Underneath that: role-based staff sign-in, a seeded synthetic workspace, database invariants, a transactional outbox and CI. CRM screens, qualification, booking and voice modules are not built yet. No deployment or benchmarks exist. See [STATUS.md](STATUS.md).
 
 ## User journeys
 
@@ -19,7 +28,8 @@ Requirements: Node.js 22.12+ (CI uses 26, see `.nvmrc`), pnpm 12 (`packageManage
 
 ```bash
 pnpm install
-cp .env.example .env                      # then set BETTER_AUTH_SECRET, e.g. `openssl rand -base64 32`
+cp .env.example .env                      # then set BETTER_AUTH_SECRET and RECEIPT_SIGNING_SECRET
+                                          # (each 32+ chars, e.g. `openssl rand -base64 32`)
 
 # Database: pick one
 docker compose up -d db                   # Docker: postgres:18 with leadops + leadops_test databases
@@ -29,7 +39,13 @@ pnpm db:setup                             # apply migrations + seed synthetic de
 pnpm dev                                  # web on http://localhost:3000 and the background worker
 ```
 
-Sign in with a synthetic demo account (`DEMO_MODE=true` lists them on the sign-in page). All passwords are `leadops-demo-password` unless you set `SEED_DEMO_PASSWORD`:
+Open the demo campaign as a prospect would arrive from an ad (any address on the reserved `.test` domain works; add `+mock-rejected` before the `@` to simulate a bounced guide email):
+
+```
+http://localhost:3000/f/agency-guide?utm_source=demo&utm_medium=paid_social&utm_campaign=agency_guide
+```
+
+Email is never really sent: the mock mail adapter records a simulated send and the confirmation page says so. Then sign in with a synthetic demo account (`DEMO_MODE=true` lists them on the sign-in page). All passwords are `leadops-demo-password` unless you set `SEED_DEMO_PASSWORD`:
 
 | Account | Role |
 |---|---|
@@ -52,14 +68,26 @@ Sign in with a synthetic demo account (`DEMO_MODE=true` lists them on the sign-i
 
 Health endpoints: `GET /healthz` (liveness) and `GET /readyz` (database and worker status, no secrets).
 
+Public funnel API (see [ADR 0002](docs/adr/0002-funnel-ingestion-and-receipts.md)):
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/v1/funnels/:slug` | Published questions and branding (no private config) |
+| `POST /api/v1/funnels/:slug/submissions` | Idempotent submission. Returns 201 with a receipt, or 200 for a replay. Errors: 409 (key conflict or form version changed), 422 (invalid answers), 400, 403, 413, 415, 429 |
+| `GET /api/v1/receipts/:token` | Guide status for one receipt, with no personal data |
+| `GET /g/:token` | Private guide download (fallback if email fails) |
+| `POST /api/v1/deliveries/:id/retry` | Staff (owner or setter): resend a failed guide email |
+
+To regenerate the demo PDF: `node apps/web/scripts/generate-demo-guide.mjs`. To refresh the evidence screenshots: `SCREENSHOTS=1 pnpm test:e2e`.
+
 ### Repository layout
 
 ```
-apps/web/              Next.js app: sign-in, workspace UI, /api/v1, health checks
-apps/worker/           Outbox dispatcher (leases, retries, dead letters, heartbeat)
+apps/web/              Next.js app: public funnel (/f, /g), sign-in, workspace UI, /api/v1, health checks
+apps/worker/           Outbox dispatcher (leases, retries, dead letters, heartbeat) and job handlers
 packages/config/       Zod-validated environment, provider guard, kill switch
-packages/domain/       Roles/permissions, stages, versioned form + policy schemas, job contracts
-packages/db/           Drizzle schema, SQL migrations (incl. DB invariants), repositories, seed
+packages/domain/       Roles, stages, form/policy schemas, answer validation, attribution, receipts, job contracts
+packages/db/           Drizzle schema, SQL migrations (incl. DB invariants), repositories, ingest service, seed
 packages/integrations/ Adapter ports, deterministic mocks, shared contract test suites
 docs/adr/              Architecture decision records
 docs/results/          Recorded verification evidence per milestone
