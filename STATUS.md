@@ -1,6 +1,6 @@
 # Implementation status
 
-As of 2026-12-19: M1 is merged into `main` (squash commit `87fbc8c`, [PR #1](https://github.com/Keisher24/leadops/pull/1)). M2 (public funnel and durable ingestion) is implemented on branch `feat/m2-funnel-capture` and awaits owner review in its PR. No CRM screens, qualification, booking or voice features exist yet.
+As of 2026-12-19: M1 is merged into `main` (squash commit `87fbc8c`, [PR #1](https://github.com/Keisher24/leadops/pull/1)). M2 (public funnel and durable ingestion) is implemented on branch `feat/m2-funnel-capture` and awaits owner review in [PR #2](https://github.com/Keisher24/leadops/pull/2). No CRM screens, qualification, booking or voice features exist yet.
 
 - Worktree: `/Users/enrayliu/orca/workspaces/leadops/LeadOps`, branch `feat/m2-funnel-capture` (from `main` at `87fbc8c`).
 
@@ -8,7 +8,7 @@ As of 2026-12-19: M1 is merged into `main` (squash commit `87fbc8c`, [PR #1](htt
 |---|---|---|
 | M0 — product specification | Complete | README and docs in repository |
 | M1 — repository foundation | Merged (`87fbc8c`) | [PR #1](https://github.com/Keisher24/leadops/pull/1); [docs/results/M1.md](docs/results/M1.md); [ADR 0001](docs/adr/0001-foundation-stack.md) |
-| M2 — public funnel and durable ingestion | Implemented, PR open for owner review | Branch `feat/m2-funnel-capture`; [docs/results/M2.md](docs/results/M2.md); [ADR 0002](docs/adr/0002-funnel-ingestion-and-receipts.md) |
+| M2 — public funnel and durable ingestion | Implemented, PR open for owner review | Branch `feat/m2-funnel-capture`, [PR #2](https://github.com/Keisher24/leadops/pull/2); [docs/results/M2.md](docs/results/M2.md); [ADR 0002](docs/adr/0002-funnel-ingestion-and-receipts.md) |
 | M3 — CRM and manual qualification | Not started (next) | — |
 | M4 — AI extraction, ranking and evaluations | Not started | — |
 | M5 — communications and booking | Not started | — |
