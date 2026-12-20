@@ -1,0 +1,36 @@
+{
+  "name": "leadops",
+  "private": true,
+  "version": "0.1.0",
+  "description": "LeadOps: funnel-to-CRM lead qualification and appointment setting (portfolio project).",
+  "license": "UNLICENSED",
+  "type": "module",
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @leadops/web --filter @leadops/worker dev",
+    "dev:web": "pnpm --filter @leadops/web dev",
+    "dev:worker": "pnpm --filter @leadops/worker dev",
+    "build": "pnpm -r build",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "typecheck": "pnpm -r typecheck",
+    "test": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "test:e2e": "pnpm --filter @leadops/web test:e2e",
+    "db:local": "bash scripts/local-postgres.sh",
+    "db:generate": "pnpm --filter @leadops/db db:generate",
+    "db:migrate": "pnpm --filter @leadops/db db:migrate",
+    "db:seed": "pnpm --filter @leadops/db db:seed",
+    "db:reset": "pnpm --filter @leadops/db db:reset",
+    "db:setup": "pnpm db:migrate && pnpm db:seed"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@types/node": "26.6.12",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

@@ -4,15 +4,15 @@ All figures below are proposed release criteria, not measured results. Record ac
 
 ## Test matrix
 
-| Layer | Required checks |
-|---|---|
-| Unit | every qualification segment, hard gates, boundary + unknown values, score range and monotonicity where appropriate, stage transitions, consent revocation, priority ordering, timezone/daylight saving, adapter errors |
-| Database integration | real Postgres migrations/rollback strategy, transactional outbox, duplicate/replay and race conditions, competing bookings, workspace isolation, stale result / optimistic lock, worker crash and lease recovery |
-| API contracts | malformed/oversize bodies, idempotency mismatch, auth/role and object-level denial, invalid cursor, invalid signature, replay, rate limiting, safe error payloads, export injection |
-| E2E | mobile funnel → questionnaire → thanks/PDF → CRM ranking, manual/CSV ingest, setter review/override, booking, no-answer/opt-out, retry, provider disabled, no PII in URL or UI for other workspace, keyboard navigation |
-| Provider | deterministic mock fixtures; timeout, quota, 5xx, malformed AI output, duplicate/out-of-order/missing webhook, booking conflict, call approval race, opt-out during queued call, ambiguous outcome and reconciliation |
-| Security | prompt injection treated as data, fake evidence citations, unauthorized tool calls, SSRF-shaped URLs, tenant isolation, XSS free text, CSRF, secrets scan; zero unauthorized calls/bookings/emails in test suite |
-| UI | responsive 360/768/1440, keyboard/focus/contrast, accessible labels, zero critical automated axe issues on core paths; inspect screenshots and test manual navigation |
+| Layer                | Required checks                                                                                                                                                                                                         |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unit                 | every qualification segment, hard gates, boundary + unknown values, score range and monotonicity where appropriate, stage transitions, consent revocation, priority ordering, timezone/daylight saving, adapter errors  |
+| Database integration | real Postgres migrations/rollback strategy, transactional outbox, duplicate/replay and race conditions, competing bookings, workspace isolation, stale result / optimistic lock, worker crash and lease recovery        |
+| API contracts        | malformed/oversize bodies, idempotency mismatch, auth/role and object-level denial, invalid cursor, invalid signature, replay, rate limiting, safe error payloads, export injection                                     |
+| E2E                  | mobile funnel → questionnaire → thanks/PDF → CRM ranking, manual/CSV ingest, setter review/override, booking, no-answer/opt-out, retry, provider disabled, no PII in URL or UI for other workspace, keyboard navigation |
+| Provider             | deterministic mock fixtures; timeout, quota, 5xx, malformed AI output, duplicate/out-of-order/missing webhook, booking conflict, call approval race, opt-out during queued call, ambiguous outcome and reconciliation   |
+| Security             | prompt injection treated as data, fake evidence citations, unauthorized tool calls, SSRF-shaped URLs, tenant isolation, XSS free text, CSRF, secrets scan; zero unauthorized calls/bookings/emails in test suite        |
+| UI                   | responsive 360/768/1440, keyboard/focus/contrast, accessible labels, zero critical automated axe issues on core paths; inspect screenshots and test manual navigation                                                   |
 
 CI uses isolated real database service and mock providers, fixed seed, no live credentials. Fail on lint/type/build or test errors. Suggested scripts: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:integration`, `pnpm test:e2e`, `pnpm eval:rules`, `pnpm eval:ai --provider mock`, `pnpm build`, `pnpm benchmark:ingest`. Make actual scripts as part of milestones; document exact command names.
 

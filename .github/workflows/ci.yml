@@ -1,0 +1,109 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Synthetic, CI-only values. No live provider credentials exist in CI.
+  DATABASE_URL: postgres://leadops:leadops@localhost:5432/leadops
+  TEST_DATABASE_URL: postgres://leadops:leadops@localhost:5432/leadops_test
+  BETTER_AUTH_SECRET: ci-only-secret-not-used-anywhere-else-0123456789
+  APP_URL: http://localhost:3000
+  DEMO_MODE: "true"
+  LIVE_INTEGRATIONS_ENABLED: "false"
+
+jobs:
+  static:
+    name: Lint, typecheck, unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          cache: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - name: Validate docker compose file
+        run: docker compose config --quiet
+
+  integration:
+    name: Integration tests (Postgres 18)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: leadops
+          POSTGRES_PASSWORD: leadops
+          POSTGRES_DB: leadops_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U leadops" --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          cache: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:integration
+
+  e2e:
+    name: Build and E2E (Playwright)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: leadops
+          POSTGRES_PASSWORD: leadops
+          POSTGRES_DB: leadops
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U leadops" --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          cache: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:migrate
+      - run: pnpm db:seed
+      - run: pnpm build
+      - run: pnpm --filter @leadops/web exec playwright install --with-deps chromium
+      - name: Start worker (for readiness and pipeline checks)
+        run: |
+          pnpm --filter @leadops/worker start > worker.log 2>&1 &
+          echo $! > worker.pid
+      - run: pnpm test:e2e
+      - name: Stop worker
+        if: always()
+        run: kill "$(cat worker.pid)" || true
+      - name: Upload Playwright report (synthetic data only)
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            apps/web/playwright-report
+            worker.log
+          retention-days: 7

@@ -23,23 +23,23 @@ Prospect: anonymous access only to published funnel and own confirmation; no CRM
 
 Default fictional offer: a B2B growth agency, USD, advisors sell a $2,000+ marketing service. Keep labels, currency and thresholds versioned, editable by owner; published versions immutable and old submissions remain readable.
 
-| Field ID | Type / example | Requirement |
-|---|---|---|
-| full_name | text | required |
-| email | email | required |
-| phone | E.164 with country selector | collect; required for a call, permit PDF-only path without phone if configured |
-| company | text | required in demo |
-| operating_status | active / starting / idea / other | required |
-| monthly_revenue_band | under 10k / 10–20k / 20–50k / 50k+ / prefer not to say | optional/unknown |
-| business_budget | under 500 / 500–1999 / 2000–4999 / 5000+ / unsure | required with unsure option |
-| buy_timeline | now–14 days / 15–30 / 31–90 / later / unsure | required |
-| decision_authority | decision maker / shared / researcher / unsure | required |
-| primary_goal | select + optional other | required |
-| pain_details | free text, 20–2000 chars if filled | optional, encourage specificity |
-| prior_attempts | free text, max 2000 chars | optional |
-| desired_outcome | free text, max 2000 chars | optional |
-| contact_permissions | separate unchecked choices for human follow-up, AI calls, marketing email; guide delivery requested independently | record copy version, timestamp and source |
-| timezone | selector or explicit confirmation | required prior to scheduling/calling |
+| Field ID             | Type / example                                                                                                    | Requirement                                                                    |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| full_name            | text                                                                                                              | required                                                                       |
+| email                | email                                                                                                             | required                                                                       |
+| phone                | E.164 with country selector                                                                                       | collect; required for a call, permit PDF-only path without phone if configured |
+| company              | text                                                                                                              | required in demo                                                               |
+| operating_status     | active / starting / idea / other                                                                                  | required                                                                       |
+| monthly_revenue_band | under 10k / 10–20k / 20–50k / 50k+ / prefer not to say                                                            | optional/unknown                                                               |
+| business_budget      | under 500 / 500–1999 / 2000–4999 / 5000+ / unsure                                                                 | required with unsure option                                                    |
+| buy_timeline         | now–14 days / 15–30 / 31–90 / later / unsure                                                                      | required                                                                       |
+| decision_authority   | decision maker / shared / researcher / unsure                                                                     | required                                                                       |
+| primary_goal         | select + optional other                                                                                           | required                                                                       |
+| pain_details         | free text, 20–2000 chars if filled                                                                                | optional, encourage specificity                                                |
+| prior_attempts       | free text, max 2000 chars                                                                                         | optional                                                                       |
+| desired_outcome      | free text, max 2000 chars                                                                                         | optional                                                                       |
+| contact_permissions  | separate unchecked choices for human follow-up, AI calls, marketing email; guide delivery requested independently | record copy version, timestamp and source                                      |
+| timezone             | selector or explicit confirmation                                                                                 | required prior to scheduling/calling                                           |
 
 Form must accept uncertainty, never infer consent or ask for protected traits. Verify email syntax, phone normalization, lengths, schema version, question IDs and valid options. Apply abuse controls; do not reject valid free text just because it contains instruction-like content. Store raw answers and normalized fields separately. Never use language, race, disability, age or proxies unrelated to offer fit in scoring.
 
@@ -58,11 +58,12 @@ Use three separate outputs: eligibility (qualified / not_qualified / insufficien
 
 Sample segmentation, ordered: review for incomplete/conflicting hard facts; unsuitable if clearly outside target; budget-limited if fits but budget below cutoff; qualified-now if meets gates, timeline <=30 days and authority maker/shared; qualified-later if meets gates but longer/unknown timing or authority not established. Provide clear reason codes. Distinguish contactability (permitted, no permission, suppressed) from fit. Prioritize actionable qualified-now first; review and nurture have separate queues. A missing consent lead can still receive requested PDF but cannot auto-call.
 
-Score is a deterministic 0–100 sum for known signals: fit 25 (active and relevant), business budget 25 (>=2k=25, 500–1999=10, below=0), timeline 20 (0–14=20, 15–30=15, 31–90=8, later=0), pain 20 (specific documented obstacle=10; concrete business consequence or quantified impact=10), authority 10 (maker=10, shared=7, researcher=0). Unknown contributes zero *with visible missing flag*, not evidence of absence. Explicit contrary fit cannot be rescued by high score. Treat score as prioritization, not probabilistic conversion. Publish weights and country/currency context. Version and retest before changing. Never compare scores across policy versions silently. Manual override records original status, reviewer, reason, date and independent verified facts; reassessment must not silently erase override.
+Score is a deterministic 0–100 sum for known signals: fit 25 (active and relevant), business budget 25 (>=2k=25, 500–1999=10, below=0), timeline 20 (0–14=20, 15–30=15, 31–90=8, later=0), pain 20 (specific documented obstacle=10; concrete business consequence or quantified impact=10), authority 10 (maker=10, shared=7, researcher=0). Unknown contributes zero _with visible missing flag_, not evidence of absence. Explicit contrary fit cannot be rescued by high score. Treat score as prioritization, not probabilistic conversion. Publish weights and country/currency context. Version and retest before changing. Never compare scores across policy versions silently. Manual override records original status, reviewer, reason, date and independent verified facts; reassessment must not silently erase override.
 
 AI extractor inputs: only necessary answer fields and current schema/rubric, never name/phone/email unless essential. Strict JSON schema: `extractedFacts[] {field, value, sourceQuestionId, exactQuote, certainty: explicit|ambiguous|conflicting}`, `painThemes[]`, `contradictions[]`, `unknowns[]`, `summary`, `suggestedQuestions[]`. Validate enum/value, quote exact substring and source question. No ungrounded numerical inferences or arbitrary score output. Model cannot change CRM, email/call/book directly. Server merges facts conservatively: structured answers are canonical unless contradictory; contradictions route review; explicit verified human facts handled separately. If unavailable or invalid, rules-only preliminary score with reason and retry status; no invented facts. Version prompt, model, schema, rules and input hash; cache equivalent re-runs; record timing/token cost. Separate latent AI confidence from facts. Use output schema and reject prompt injection in free text via constrained data boundaries, no tools, validated evidence and backend rules.
 
 Example cases:
+
 - Alex, active company, $5k, urgent within two weeks, decision maker, specific poor lead quality plus wasted $2k/month: qualified-now, high score, setter confirms campaign needs.
 - Sam, active, $3k, 90 days: qualified-later; schedule follow-up if authorized.
 - Jordan, active, $700, urgent: budget-limited even if pain is severe.

@@ -1,0 +1,37 @@
+import { z } from "zod";
+
+/**
+ * Background job (outbox) contracts. Every job type declares a payload schema; the
+ * worker validates payloads before running a handler and dead-letters invalid ones
+ * without retrying. Payloads carry references (ids), never raw PII or free text.
+ */
+
+export const JOB_QUEUES = ["system", "ai", "email", "imports"] as const;
+export type JobQueue = (typeof JOB_QUEUES)[number];
+
+export const jobPayloadSchemas = {
+  /** Liveness probe for the job pipeline; no side effects. */
+  "system.ping": z.object({ requestedBy: z.string().max(64).optional() }).strict(),
+} as const;
+
+export type JobType = keyof typeof jobPayloadSchemas;
+export type JobPayload<T extends JobType> = z.infer<(typeof jobPayloadSchemas)[T]>;
+
+export const JOB_TYPE_QUEUE: Record<JobType, JobQueue> = {
+  "system.ping": "system",
+};
+
+export function isJobType(value: string): value is JobType {
+  return Object.hasOwn(jobPayloadSchemas, value);
+}
+
+export type ParsedJob = { ok: true; type: JobType; payload: unknown } | { ok: false; reason: string };
+
+export function parseJobPayload(type: string, payload: unknown): ParsedJob {
+  if (!isJobType(type)) return { ok: false, reason: `unknown job type ${type}` };
+  const result = jobPayloadSchemas[type].safeParse(payload);
+  if (!result.success) {
+    return { ok: false, reason: `invalid ${type} payload: ${result.error.issues[0]?.message}` };
+  }
+  return { ok: true, type, payload: result.data };
+}

@@ -1,0 +1,117 @@
+import { z } from "zod";
+
+/**
+ * Validated runtime configuration.
+ *
+ * Every integration defaults to its deterministic mock. M1 ships no live adapters,
+ * so the provider enums only accept "mock"; adding a live value later must be paired
+ * with `LIVE_INTEGRATIONS_ENABLED=true` (enforced below) and an owner decision.
+ */
+
+const bool = z.enum(["true", "false", "1", "0"]).transform((v) => v === "true" || v === "1");
+
+const providerMode = z.enum(["mock"]);
+
+const baseSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  DATABASE_URL: z
+    .string()
+    .url()
+    .refine((v) => v.startsWith("postgres://") || v.startsWith("postgresql://"), {
+      message: "DATABASE_URL must be a postgres:// connection string",
+    }),
+  LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
+  /** Global workflow kill switch: when false the worker claims no jobs. */
+  WORKFLOWS_ENABLED: bool.default(true),
+  /** Must be explicitly true before any non-mock provider can be configured. */
+  LIVE_INTEGRATIONS_ENABLED: bool.default(false),
+  MAIL_PROVIDER: providerMode.default("mock"),
+  AI_PROVIDER: providerMode.default("mock"),
+  CALENDAR_PROVIDER: providerMode.default("mock"),
+});
+
+const webSchema = baseSchema.extend({
+  APP_URL: z.string().url().default("http://localhost:3000"),
+  BETTER_AUTH_SECRET: z.string().min(32, "BETTER_AUTH_SECRET must be at least 32 characters"),
+  /** Shows synthetic demo credentials on the sign-in page. Never enable with real users. */
+  DEMO_MODE: bool.default(false),
+});
+
+const workerSchema = baseSchema.extend({
+  WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(64).default(4),
+  WORKER_POLL_INTERVAL_MS: z.coerce.number().int().min(50).max(60_000).default(1000),
+  WORKER_LEASE_MS: z.coerce.number().int().min(1000).max(3_600_000).default(60_000),
+  WORKER_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(50).default(8),
+  WORKER_HEARTBEAT_INTERVAL_MS: z.coerce.number().int().min(1000).max(300_000).default(10_000),
+});
+
+export type BaseEnv = z.infer<typeof baseSchema>;
+export type WebEnv = z.infer<typeof webSchema>;
+export type WorkerEnv = z.infer<typeof workerSchema>;
+
+export class ConfigError extends Error {
+  constructor(public readonly issues: string[]) {
+    super(`Invalid configuration:\n  - ${issues.join("\n  - ")}`);
+    this.name = "ConfigError";
+  }
+}
+
+type Source = Record<string, string | undefined>;
+
+function assertProviderGuard(env: BaseEnv): void {
+  const providers = {
+    MAIL_PROVIDER: env.MAIL_PROVIDER,
+    AI_PROVIDER: env.AI_PROVIDER,
+    CALENDAR_PROVIDER: env.CALENDAR_PROVIDER,
+  };
+  const live = Object.entries(providers).filter(([, mode]) => mode !== "mock");
+  if (live.length > 0 && !env.LIVE_INTEGRATIONS_ENABLED) {
+    throw new ConfigError(
+      live.map(([key]) => `${key} is not "mock" but LIVE_INTEGRATIONS_ENABLED is not true`),
+    );
+  }
+}
+
+function parse<S extends z.ZodType>(schema: S, source: Source): z.infer<S> {
+  // Treat empty strings as unset so `.env` placeholders fall back to defaults.
+  const cleaned = Object.fromEntries(Object.entries(source).filter(([, v]) => v !== undefined && v !== ""));
+  const result = schema.safeParse(cleaned);
+  if (!result.success) {
+    throw new ConfigError(result.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`));
+  }
+  assertProviderGuard(result.data as BaseEnv);
+  return result.data;
+}
+
+export function loadBaseEnv(source: Source = process.env): BaseEnv {
+  return parse(baseSchema, source);
+}
+
+export function loadWebEnv(source: Source = process.env): WebEnv {
+  return parse(webSchema, source);
+}
+
+export function loadWorkerEnv(source: Source = process.env): WorkerEnv {
+  return parse(workerSchema, source);
+}
+
+const SECRET_KEYS = new Set(["BETTER_AUTH_SECRET"]);
+
+/** Safe-to-log configuration summary: secrets removed, DB credentials masked. */
+export function redactEnv(env: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(env).map(([key, value]) => {
+      if (SECRET_KEYS.has(key)) return [key, "[redacted]"];
+      if (key === "DATABASE_URL" && typeof value === "string") {
+        try {
+          const url = new URL(value);
+          if (url.password) url.password = "***";
+          return [key, url.toString()];
+        } catch {
+          return [key, "[unparseable]"];
+        }
+      }
+      return [key, value];
+    }),
+  );
+}
