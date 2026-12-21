@@ -139,7 +139,11 @@ export class Dispatcher {
         });
       } catch (error) {
         // Unexpected exceptions are treated as transient; bounded by max attempts.
-        result = { kind: "retryable", error: `handler threw: ${errorMessage(error)}` };
+        result = {
+          kind: "retryable",
+          error:
+            job.type === "lead.enrich" ? "enrichment_unavailable" : `handler threw: ${errorMessage(error)}`,
+        };
       }
     }
 

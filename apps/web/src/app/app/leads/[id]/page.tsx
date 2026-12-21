@@ -1,5 +1,5 @@
 import { detail } from "@leadops/db";
-import { can, fields, STAGE_LABELS, segments, transitions } from "@leadops/domain";
+import { can, fields, followUps, STAGE_LABELS, segments, transitions } from "@leadops/domain";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -34,6 +34,7 @@ export default async function Page({
   const { l, c, segment, history, claims, team } = r,
     s = l.assessment,
     q = await searchParams;
+  const run = l.enrichment;
   return (
     <div className="space-y-5 text-sm [overflow-wrap:anywhere] [&_section]:rounded-xl [&_section]:border [&_section]:p-5 [&_h2]:mb-3 [&_h2]:text-base [&_h2]:font-semibold">
       <Link href="/app/leads" className="underline">
@@ -71,6 +72,35 @@ export default async function Page({
             <p>Unknown · {s?.unknown.join(", ") || "None"}</p>
           </section>
           <section>
+            <h2>Written evidence</h2>
+            {run?.status === "ready" ? (
+              <>
+                <p className="text-muted-foreground">
+                  Mock extraction · {run.revision} · {run.durationMs} ms
+                </p>
+                {!run.evidence.length && <p>No supported statements found.</p>}
+                {run.evidence.map((item) => (
+                  <div key={`${item.source}-${item.quote}`} className="mt-4 border-l-2 border-primary pl-3">
+                    <p className="font-medium">
+                      {item.kind === "context" ? "Context only" : item.kind.replaceAll("_", " ")} ·{" "}
+                      {item.source.replaceAll("_", " ")}
+                    </p>
+                    <blockquote className="mt-1">“{item.quote}”</blockquote>
+                  </div>
+                ))}
+                <p className="mt-4 text-xs text-muted-foreground">
+                  Quoted claims are unverified. Staff verification takes priority.
+                </p>
+              </>
+            ) : (
+              <p>
+                {!run || run.status === "empty"
+                  ? "No written answers to review."
+                  : `Mock text review ${run.status} · rules only. ${run.error?.replaceAll("_", " ") ?? ""} ${run.attempt ? `Attempt ${run.attempt} of 3.` : ""}`}
+              </p>
+            )}
+          </section>
+          <section>
             <h2>Verified facts</h2>
             {Object.keys(l.verified).length ? facts(l.verified) : "No facts verified by staff yet."}
           </section>
@@ -96,6 +126,9 @@ export default async function Page({
                   Action
                   <select name="action" className="mt-1 block w-full rounded-lg border bg-background p-2">
                     <option value="note">Add note</option>
+                    {run?.status === "failed" && can(d.actor.role, "outbox.replay") && (
+                      <option value="retry">Retry text review</option>
+                    )}
                     {!l.assignedUserId && <option value="claim">Claim lead</option>}
                     {!c.suppressed && <option value="suppress">Mark do not contact</option>}
                     {can(d.actor.role, "leads.assign") && (
@@ -153,10 +186,11 @@ export default async function Page({
             <h2>Conversation guide</h2>
             <p>May I ask a few questions about your marketing goals?</p>
             <ul className="mt-3 list-disc space-y-1 pl-4">
-              <li>What is getting in the way today?</li>
-              <li>How does that affect your business?</li>
-              <li>What budget and start date would work?</li>
-              <li>Who else helps decide?</li>
+              {followUps(s?.unknown ?? [], s?.reason === "Budget conflicts with written answer").map(
+                (question) => (
+                  <li key={question}>{question}</li>
+                ),
+              )}
             </ul>
           </section>
           <section>

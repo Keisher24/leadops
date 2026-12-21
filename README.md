@@ -2,7 +2,7 @@
 
 A portfolio project that turns an ad click into a traceable, qualified sales opportunity. The initial demo needs no real ads, API credentials, phone calls or paid infrastructure.
 
-**Status: M1 and M2 merged. M3 CRM available on the feature branch.** You can run the public campaign funnel locally:
+**Status: M1–M3 merged. M4 written evidence available on the feature branch.** You can run the public campaign funnel locally:
 
 - A landing page with a labelled demo video slot and transcript.
 - A multi-step questionnaire with UTM attribution.
@@ -25,6 +25,12 @@ Lee Demo,lee-m3@example.test,Sample Studio,active,improve_conversion,2000_4999,n
 ```
 
 Imported leads have no follow-up consent. No email jobs are queued. See [verification and limits](docs/results/M3.md).
+
+## Try written evidence (M4)
+
+Start PostgreSQL with `pnpm db:local` if needed. Run `pnpm db:setup` and then `pnpm dev`. Open Alex Demo from Leads and refresh after the worker finishes. Under Written evidence, compare the cited obstacle and impact with Submitted answers. To test a fresh lead, put “Our leads are poor quality. We lost 8 bookings last month.” in the obstacle field. The demo policy awards ten points for each matching statement. Owners can retry a failed text review from Update lead with a reason.
+
+The local mock uses limited sentence patterns. Staff should verify budget and purchase readiness. Run `pnpm eval:rules` and `pnpm eval:ai --provider mock` for the [comparison and limitations](docs/results/M4.md).
 
 ## User journeys
 

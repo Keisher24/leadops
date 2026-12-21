@@ -1,0 +1,9 @@
+# 0004 · Enrich written answers through the existing outbox
+
+Staff need immediate qualification and an explanation they can verify. Save the structured assessment and a lead.enrich job atomically. The job contains IDs only. The worker reads pain_details, prior_attempts and desired_outcome within the workspace and calls the local mock outside a database transaction. Free text can itself contain private information. Keep it local.
+
+Use the existing strict extraction schema. Each accepted statement must match its source and value verbatim. The mock quotes up to five short sentences per answer. Only backend matches on complete pain statements can add obstacle or impact points or flag a budget conflict. The mock supplies no trusted interpretation. Staff-verified values take precedence, and manual overrides remain independent. The backend generates questions from missing information.
+
+Store the latest result on the lead, including the submission ID, hash, evidence-v1 prompt/rubric revision, mock model, usage estimate, zero cost and last duration. Cache only matching input on the same lead. A row lock and submission/hash check protect a newer submission during processing. Recompute against current verification. This minimizes schema changes at the cost of losing earlier extraction snapshots. Raw submissions remain available.
+
+Keep the rules result on failures. Retry transient or invalid responses up to three attempts. If the worker disappears, a database trigger reflects an exhausted lease in the CRM. Owners can replay a dead job with a reason. Reload to see results. Deploy the updated worker together with the app. Migration 0005 is additive. Before rollback pause the worker, drain or park enrichment jobs, then restore the previous code. Keep the new column for recovery and recompute structured scores before using pre-M4 rankings.

@@ -130,6 +130,9 @@ export function List({
                           ? "Manual override"
                           : l.assessment?.reason}
                     </small>
+                    {l.enrichment && ["pending", "retrying", "failed"].includes(l.enrichment.status) && (
+                      <small>Text review {l.enrichment.status} · rules only</small>
+                    )}
                   </td>
                   <td>
                     {label("business_budget", l.assessment?.budget)}

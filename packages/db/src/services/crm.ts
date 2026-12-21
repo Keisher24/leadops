@@ -1,20 +1,36 @@
 import { createHash } from "node:crypto";
 import {
   can,
+  type Enrichment,
+  enrichedQualification,
   fields,
   intakeSchema,
+  model,
   type PipelineStage,
   policyDefinitionSchema,
-  qualify,
+  prompt,
   type Role,
+  revision,
   type Segment,
   segments,
+  textAnswers,
   transitions,
 } from "@leadops/domain";
 import { and, asc, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import type { Database, Executor } from "../client";
 import { recordAudit } from "../repositories/audit";
-import { activity, campaign, contact, lead, membership, policyVersion, submission, user } from "../schema";
+import { enqueueJob, replayDeadJob } from "../repositories/outbox";
+import {
+  activity,
+  campaign,
+  contact,
+  lead,
+  membership,
+  outboxJob,
+  policyVersion,
+  submission,
+  user,
+} from "../schema";
 
 type Staff = { workspaceId: string; userId: string; role: Role };
 const scope = (ws: string, id: string) => and(eq(lead.workspaceId, ws), eq(lead.id, id));
@@ -23,6 +39,8 @@ export async function assess(db: Executor, ws: string, id: string, sub?: string)
     .select({
       definition: policyVersion.definition,
       version: policyVersion.version,
+      formId: submission.formVersionId,
+      previous: lead.enrichment,
       verified: lead.verified,
       conflict: contact.identityConflict,
       answers: submission.answers,
@@ -38,12 +56,43 @@ export async function assess(db: Executor, ws: string, id: string, sub?: string)
     .limit(1);
   if (!r) return;
   const p = policyDefinitionSchema.parse(r.definition);
+  const raw = r.answers as Record<string, unknown>;
+  const answers = textAnswers(raw);
+  const hash = createHash("sha256")
+    .update(
+      JSON.stringify({ revision, model, prompt, answers, policy: p.key, version: r.version, form: r.formId }),
+    )
+    .digest("hex");
+  const same =
+    r.previous?.hash === hash &&
+    (r.previous.submissionId === r.submissionId || r.previous.status === "ready");
+  const enrichment: Enrichment =
+    same && r.previous
+      ? { ...r.previous, submissionId: r.submissionId }
+      : {
+          status: answers.length ? "pending" : "empty",
+          submissionId: r.submissionId,
+          hash,
+          revision,
+          model,
+          attempt: 0,
+          evidence: [],
+        };
+  if (!same && answers.length)
+    await enqueueJob(db, {
+      type: "lead.enrich",
+      payload: { leadId: id, submissionId: r.submissionId },
+      workspaceId: ws,
+      correlationId: r.submissionId,
+      dedupeKey: `${r.submissionId}:${hash}`,
+      maxAttempts: 3,
+    });
   const assessment = {
-    ...qualify(p, r.answers as Record<string, unknown>, r.verified, r.conflict),
+    ...enrichedQualification(p, raw, r.verified, r.conflict, enrichment.evidence),
     policy: `${p.key} v${r.version} · ${p.currency}`,
     submissionId: r.submissionId,
   };
-  await db.update(lead).set({ assessment, updatedAt: lead.updatedAt }).where(scope(ws, id));
+  await db.update(lead).set({ assessment, enrichment, updatedAt: lead.updatedAt }).where(scope(ws, id));
 }
 export async function backfill(db: Database) {
   let cursor: string | undefined;
@@ -51,12 +100,19 @@ export async function backfill(db: Database) {
     const batch = await db
       .select({ id: lead.id, ws: lead.workspaceId })
       .from(lead)
-      .where(and(isNull(lead.assessment), cursor ? gt(lead.id, cursor) : undefined))
+      .where(and(isNull(lead.enrichment), cursor ? gt(lead.id, cursor) : undefined))
       .orderBy(lead.id)
       .limit(100);
     if (!batch.length) return;
     for (const row of batch) {
-      await assess(db, row.ws, row.id);
+      await db.transaction(async (tx) => {
+        const [current] = await tx
+          .select({ assessment: lead.assessment })
+          .from(lead)
+          .where(and(scope(row.ws, row.id), isNull(lead.enrichment)))
+          .for("update");
+        if (current) await assess(tx, row.ws, row.id, current.assessment?.submissionId);
+      });
       cursor = row.id;
     }
   }
@@ -171,7 +227,22 @@ export async function change(
     if (!l || l.version !== version) return false;
     const patch: Partial<typeof lead.$inferInsert> = { version: version + 1 };
     const details: Record<string, string | null> = {};
-    if (kind === "stage") {
+    if (kind === "retry") {
+      const state = l.enrichment;
+      if (!can(a.role, "outbox.replay") || !state || state.status !== "failed") return false;
+      const [job] = await tx
+        .select({ id: outboxJob.id })
+        .from(outboxJob)
+        .where(
+          and(
+            eq(outboxJob.workspaceId, a.workspaceId),
+            eq(outboxJob.type, "lead.enrich"),
+            eq(outboxJob.dedupeKey, `${state.submissionId}:${state.hash}`),
+          ),
+        );
+      if (!job || !(await replayDeadJob(tx, job.id, a.workspaceId))) return false;
+      patch.enrichment = { ...state, status: "pending", attempt: 0, error: undefined };
+    } else if (kind === "stage") {
       if (!transitions[l.stage].includes(value as PipelineStage)) return false;
       patch.stage = value as PipelineStage;
       details.from = l.stage;

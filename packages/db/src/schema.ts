@@ -255,6 +255,7 @@ export const lead = pgTable(
     source: leadSourceEnum("source").notNull(),
     stage: stageEnum("stage").notNull().default("new"),
     assignedUserId: text("assigned_user_id").references(() => user.id, { onDelete: "set null" }),
+    enrichment: jsonb("enrichment").$type<import("@leadops/domain").Enrichment>(),
     assessment: jsonb("assessment").$type<Assessment>(),
     verified: jsonb("verified").$type<Record<string, string>>().notNull().default({}),
     overrideSegment: text("override_segment").$type<Segment>(),

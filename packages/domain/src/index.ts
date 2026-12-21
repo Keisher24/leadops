@@ -2,6 +2,7 @@ export * from "./answers";
 export * from "./attribution";
 export * from "./crm";
 export * from "./default-form";
+export * from "./enrichment";
 export * from "./form-schema";
 export * from "./jobs";
 export * from "./lead-magnet";
