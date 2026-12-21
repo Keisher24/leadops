@@ -93,21 +93,21 @@ export default async function Page({
                   }[key];
                   const missing = s.unknown.includes(question);
                   return (
-                    <div key={key} className="py-2">
-                      <div className="flex justify-between gap-3">
-                        <dt>{label}</dt>
-                        <dd className="tabular-nums">
-                          {missing
-                            ? `Unknown / ${s.factorMaxima?.[key] ?? "—"}`
-                            : `${s.factors[key]} / ${s.factorMaxima?.[key] ?? "—"}`}
-                        </dd>
-                      </div>
-                      {key === "fit" && s.fitBreakdown && (
-                        <p className="text-xs text-muted-foreground">
-                          Operating status {s.fitBreakdown.operating}/{s.fitBreakdown.operatingMax} · Goal
-                          match {s.fitBreakdown.goal}/{s.fitBreakdown.goalMax}
-                        </p>
-                      )}
+                    <div key={key} className="grid grid-cols-[1fr_auto] gap-x-3 py-2">
+                      <dt>
+                        {label}
+                        {key === "fit" && s.fitBreakdown && (
+                          <span className="block text-xs text-muted-foreground">
+                            Operating status {s.fitBreakdown.operating}/{s.fitBreakdown.operatingMax} · Goal
+                            match {s.fitBreakdown.goal}/{s.fitBreakdown.goalMax}
+                          </span>
+                        )}
+                      </dt>
+                      <dd className="tabular-nums">
+                        {missing
+                          ? `Unknown / ${s.factorMaxima?.[key] ?? "—"}`
+                          : `${s.factors[key]} / ${s.factorMaxima?.[key] ?? "—"}`}
+                      </dd>
                     </div>
                   );
                 })}
