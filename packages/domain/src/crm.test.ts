@@ -12,7 +12,7 @@ it.each([
   [{}, "qualified_now", 72],
   [{ business_budget: "500_1999" }, "budget_limited", 57],
   [{ business_budget: "unsure" }, "review", 47],
-  [{ operating_status: "idea" }, "unsuitable", 47],
+  [{ operating_status: "idea" }, "unsuitable", 60],
   [{ buy_timeline: "31_90d" }, "qualified_later", 65],
   [{ decision_authority: "unsure" }, "qualified_later", 65],
 ] as const)("scores %j independently of permission", (delta, segment, score) => {
@@ -31,4 +31,20 @@ it("requires explicit evidence and respects identity holds", () => {
     segment: "review",
   });
   expect(Object.values(transitions).flat()).not.toContain("booked");
+});
+
+it("gives credit for partial fit, a small declared budget and verified mild impact", () => {
+  expect(
+    qualify(
+      DEFAULT_POLICY,
+      { ...base, operating_status: "starting", business_budget: "under_500" },
+      { impact: "2", obstacle: "3" },
+    ),
+  ).toMatchObject({
+    segment: "unsuitable",
+    factors: { fit: 19, budget: 5, impact: 2, obstacle: 3 },
+    score: 51,
+  });
+  expect(qualify(DEFAULT_POLICY, base, { impact: "0" }).unknown).not.toContain("impact");
+  expect(qualify(DEFAULT_POLICY, base).unknown).toContain("impact");
 });

@@ -58,7 +58,18 @@ Use three separate outputs: eligibility (qualified / not_qualified / insufficien
 
 Sample segmentation, ordered: review for incomplete/conflicting hard facts; unsuitable if clearly outside target; budget-limited if fits but budget below cutoff; qualified-now if meets gates, timeline <=30 days and authority maker/shared; qualified-later if meets gates but longer/unknown timing or authority not established. Provide clear reason codes. Distinguish contactability (permitted, no permission, suppressed) from fit. Prioritize actionable qualified-now first; review and nurture have separate queues. A missing consent lead can still receive requested PDF but cannot auto-call.
 
-Score is a deterministic 0–100 sum for known signals: fit 25 (active and relevant), business budget 25 (>=2k=25, 500–1999=10, below=0), timeline 20 (0–14=20, 15–30=15, 31–90=8, later=0), pain 20 (specific documented obstacle=10; concrete business consequence or quantified impact=10), authority 10 (maker=10, shared=7, researcher=0). Unknown contributes zero _with visible missing flag_, not evidence of absence. Explicit contrary fit cannot be rescued by high score. Treat score as prioritization, not probabilistic conversion. Publish weights and country/currency context. Version and retest before changing. Never compare scores across policy versions silently. Manual override records original status, reviewer, reason, date and independent verified facts; reassessment must not silently erase override.
+The rubric-v2 priority score adds six criteria to a maximum of 100. Eligibility, readiness and consent use separate rules.
+
+| Criterion | Maximum | Demo scoring anchors |
+|---|---:|---|
+| Fit | 25 | Operating status up to 15 (active 15, launching 9, idea 3) plus 10 for a relevant marketing goal |
+| Budget | 25 | Declared in USD. Below $500 earns 5, $500–1,999 earns 10, and $2,000+ earns 25 |
+| Timeline | 20 | 0–14 days earns 20, 15–30 earns 15, 31–90 earns 8, later earns 3 |
+| Obstacle | 10 | Staff can rate 0–10. For the mock, a limited obstacle earns 3 and a clear, persistent issue earns 10 |
+| Business impact | 10 | Staff can rate 0–10. For the mock, a stated minor consequence earns 2 and a documented quantified loss earns 10 |
+| Decision authority | 10 | Decision maker earns 10, shared authority 7, and researching for someone else 3 |
+
+Staff can use 1–3 for minor pain, 4–6 for meaningful recurring pain and 7–9 for substantial pain, recording evidence for each rating. Use 0 for confirmed absence and 10 for the strongest support. Unknowns earn no points until supported and display as Unknown in the CRM. Staff verification takes priority over mock quotes. The overall score ranks leads within policy and rubric versions. It does not estimate conversion. The same eligibility gates and manual override history apply across scoring revisions.
 
 AI extractor inputs: only necessary answer fields and current schema/rubric, never name/phone/email unless essential. Strict JSON schema: `extractedFacts[] {field, value, sourceQuestionId, exactQuote, certainty: explicit|ambiguous|conflicting}`, `painThemes[]`, `contradictions[]`, `unknowns[]`, `summary`, `suggestedQuestions[]`. Validate enum/value, quote exact substring and source question. No ungrounded numerical inferences or arbitrary score output. Model cannot change CRM, email/call/book directly. Server merges facts conservatively: structured answers are canonical unless contradictory; contradictions route review; explicit verified human facts handled separately. If unavailable or invalid, rules-only preliminary score with reason and retry status; no invented facts. Version prompt, model, schema, rules and input hash; cache equivalent re-runs; record timing/token cost. Separate latent AI confidence from facts. Use output schema and reject prompt injection in free text via constrained data boundaries, no tools, validated evidence and backend rules.
 

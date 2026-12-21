@@ -17,6 +17,8 @@
     "lint": "biome check .",
     "format": "biome check --write .",
     "typecheck": "pnpm -r typecheck",
+    "eval:rules": "pnpm --filter @leadops/worker exec tsx src/eval.ts rules",
+    "eval:ai": "pnpm --filter @leadops/worker exec tsx src/eval.ts mock",
     "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
     "test:e2e": "pnpm --filter @leadops/web test:e2e",

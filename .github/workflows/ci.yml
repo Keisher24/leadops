@@ -38,6 +38,8 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - run: pnpm eval:rules
+      - run: pnpm eval:ai --provider mock
       - name: Validate docker compose file
         run: docker compose config --quiet
 

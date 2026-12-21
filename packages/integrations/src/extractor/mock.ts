@@ -12,12 +12,13 @@ export type MockExtractorScenario = "success" | "malformed" | "fabricated_quote"
 
 export interface MockExtractorOptions {
   scenarios?: MockExtractorScenario[];
+  recordCalls?: boolean;
   latencyMs?: number;
 }
 
 /**
  * Deterministic stand-in for a model. It proves wiring and guardrails, not model
- * intelligence: it quotes the first sentence of each free-text answer and lists
+ * intelligence: it quotes short sentences of each free-text answer and lists
  * empty answers as unknowns. It never infers numbers.
  */
 export class MockExtractor implements Extractor {
@@ -31,7 +32,7 @@ export class MockExtractor implements Extractor {
 
   extract(ctx: AdapterContext, input: ExtractionInput): Promise<AdapterOutcome<ExtractionResult>> {
     return runWithTimeout(ctx, { sideEffect: false }, async (signal) => {
-      this.calls.push(input);
+      if (this.options.recordCalls !== false) this.calls.push(input);
       const scenario = this.queue.shift() ?? "success";
       if (this.options.latencyMs) await sleep(this.options.latencyMs, signal);
       if (scenario === "rate_limited") return retryable("rate_limited", "mock model rate limit", 1_000);
@@ -47,33 +48,32 @@ export class MockExtractor implements Extractor {
       const inputChars = input.answers.reduce((n, a) => n + a.text.length, 0);
       return success({
         output,
-        model: "mock-extractor-v1",
-        promptVersion: "mock",
+        model: "mock-extractor-v2",
+        promptVersion: input.promptVersion ?? "mock",
         usage: { inputTokens: Math.ceil(inputChars / 4), outputTokens: 0 },
       });
     });
   }
 }
 
-function firstSentence(text: string): string {
-  const trimmed = text.trim();
-  const match = /^[^.!?\n]{1,300}[.!?]?/.exec(trimmed);
-  return (match?.[0] ?? trimmed.slice(0, 300)).trim();
-}
-
 function buildOutput(input: ExtractionInput): ExtractionOutput {
   const filled = input.answers.filter((a) => a.text.trim().length > 0);
   const empty = input.answers.filter((a) => a.text.trim().length === 0);
   return {
-    extractedFacts: filled.map((a) => {
-      const quote = firstSentence(a.text);
-      return {
-        field: a.questionId === "pain_details" ? "pain_obstacle" : "goal",
-        value: quote.slice(0, 300),
-        sourceQuestionId: a.questionId,
-        exactQuote: quote,
-        certainty: "ambiguous" as const,
-      };
+    extractedFacts: filled.flatMap((a) => {
+      return (a.text.match(/[^.!?\n]+[.!?]?/g) ?? [])
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0 && s.length <= 300)
+        .slice(0, 5)
+        .map((quote): ExtractionOutput["extractedFacts"][number] => {
+          return {
+            field: "statement",
+            value: quote.slice(0, 300),
+            sourceQuestionId: a.questionId,
+            exactQuote: quote,
+            certainty: "ambiguous" as const,
+          };
+        });
     }),
     painThemes: [],
     contradictions: [],

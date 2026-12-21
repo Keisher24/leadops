@@ -8,6 +8,8 @@ import {
 import { getLeadMagnet, type JobPayload, type JobType } from "@leadops/domain";
 import { RECEIPT_TTL_MS, type ReceiptSigner } from "@leadops/domain/server";
 import type { MailAdapter } from "@leadops/integrations";
+import { type Extractor, MockExtractor } from "@leadops/integrations";
+import { enrich } from "./enrich";
 
 export interface JobContext {
   jobId: string;
@@ -37,6 +39,7 @@ export type JobHandler<T extends JobType> = (
 export type HandlerRegistry = { [T in JobType]: JobHandler<T> };
 
 export interface HandlerDeps {
+  extractor?: Extractor;
   mail: MailAdapter;
   receiptSigner: ReceiptSigner;
   /** Public base URL used to build the scoped guide download link. */
@@ -46,7 +49,9 @@ export interface HandlerDeps {
 }
 
 export function createHandlers(deps: HandlerDeps): HandlerRegistry {
+  const extractor = deps.extractor ?? new MockExtractor({ recordCalls: false });
   return {
+    "lead.enrich": (payload, ctx) => enrich(payload, ctx, extractor),
     "system.ping": async (payload, ctx) => {
       await recordAudit(ctx.db, {
         workspaceId: ctx.workspaceId,

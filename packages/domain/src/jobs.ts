@@ -10,6 +10,7 @@ export const JOB_QUEUES = ["system", "ai", "email", "imports"] as const;
 export type JobQueue = (typeof JOB_QUEUES)[number];
 
 export const jobPayloadSchemas = {
+  "lead.enrich": z.object({ leadId: z.uuid(), submissionId: z.uuid() }).strict(),
   /** Liveness probe for the job pipeline; no side effects. */
   "system.ping": z.object({ requestedBy: z.string().max(64).optional() }).strict(),
   /** Email the requested lead magnet for one delivery record. */
@@ -20,6 +21,7 @@ export type JobType = keyof typeof jobPayloadSchemas;
 export type JobPayload<T extends JobType> = z.infer<(typeof jobPayloadSchemas)[T]>;
 
 export const JOB_TYPE_QUEUE: Record<JobType, JobQueue> = {
+  "lead.enrich": "ai",
   "system.ping": "system",
   "guide.deliver": "email",
 };

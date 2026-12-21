@@ -27,6 +27,24 @@ export const transitions: Record<PipelineStage, PipelineStage[]> = {
 export const fields = DEFAULT_FORM.questions
   .filter((q) => q.type === "single_select" && q.id !== "monthly_revenue_band")
   .flatMap((q) => (q.type === "single_select" ? [q] : []));
+export const RUBRIC_REVISION = "rubric-v2";
+export const PAIN_RATINGS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"] as const;
+export const FACTOR_LABELS = {
+  fit: "Fit",
+  budget: "Budget",
+  timeline: "Timeline",
+  obstacle: "Obstacle",
+  impact: "Business impact",
+  authority: "Decision authority",
+} as const;
+const maxPoints = (points: Record<string, number>) => Math.max(0, ...Object.values(points));
+
+function painPoints(value: string | undefined, max: number) {
+  if (value === "yes") return max;
+  if (value === "no" || !value) return 0;
+  return PAIN_RATINGS.some((rating) => rating === value) ? Math.round((Number(value) * max) / 10) : 0;
+}
+
 export function qualify(
   p: PolicyDefinition,
   raw: Record<string, unknown>,
@@ -74,13 +92,40 @@ export function qualify(
               : "Budget, timing and authority match";
   const points = (map: Record<string, number>, value: string) =>
     Object.hasOwn(map, value) ? (map[value] ?? 0) : 0;
+  const factorMaxima = {
+    fit: p.fit.points,
+    budget: maxPoints(p.budget.points),
+    timeline: maxPoints(p.timeline.points),
+    obstacle: p.pain.specificObstaclePoints,
+    impact: p.pain.businessConsequencePoints,
+    authority: maxPoints(p.authority.points),
+  };
+  const demo = p.key === "agency_demo_policy";
+  const operatingMax = Math.round(p.fit.points * 0.6);
+  const operatingFit = p.fit.qualifyingOptions.includes(status)
+    ? operatingMax
+    : demo && status === "starting"
+      ? Math.round(operatingMax * 0.6)
+      : demo && status === "idea"
+        ? Math.round(operatingMax * 0.2)
+        : 0;
+  const goalFit = p.fit.relevantGoalOptions.includes(goal) ? p.fit.points - operatingMax : 0;
   const factors = {
-    fit: fit ? p.fit.points : 0,
-    budget: points(p.budget.points, budget),
-    timeline: points(p.timeline.points, timeline),
-    authority: points(p.authority.points, authority),
-    obstacle: verified.obstacle === "yes" ? p.pain.specificObstaclePoints : 0,
-    impact: verified.impact === "yes" ? p.pain.businessConsequencePoints : 0,
+    fit: operatingFit + goalFit,
+    budget:
+      demo && budget === "under_500" && !points(p.budget.points, budget)
+        ? Math.min(5, factorMaxima.budget)
+        : points(p.budget.points, budget),
+    timeline:
+      demo && timeline === "later" && !points(p.timeline.points, timeline)
+        ? Math.min(3, factorMaxima.timeline)
+        : points(p.timeline.points, timeline),
+    authority:
+      demo && authority === "researcher" && !points(p.authority.points, authority)
+        ? Math.min(3, factorMaxima.authority)
+        : points(p.authority.points, authority),
+    obstacle: painPoints(verified.obstacle, factorMaxima.obstacle),
+    impact: painPoints(verified.impact, factorMaxima.impact),
   };
   return {
     segment,
@@ -88,12 +133,23 @@ export function qualify(
     eligibility: review ? "insufficient_information" : fit && enough ? "qualified" : "not_qualified",
     unknown: [...unknown, ...["obstacle", "impact"].filter((k) => !verified[k])],
     factors,
+    factorMaxima,
+    fitBreakdown: {
+      operating: operatingFit,
+      operatingMax,
+      goal: goalFit,
+      goalMax: p.fit.points - operatingMax,
+    },
     score: Object.values(factors).reduce((a, b) => a + b, 0),
     budget,
     timeline,
   };
 }
-export type Assessment = ReturnType<typeof qualify> & { policy: string; submissionId: string };
+export type Assessment = ReturnType<typeof qualify> & {
+  policy: string;
+  submissionId: string;
+  rubricRevision: string;
+};
 export const intakeSchema = z
   .object({
     full_name: z.string().trim().min(1).max(120),

@@ -8,6 +8,7 @@ import type { AdapterContext, AdapterOutcome } from "../outcome";
  */
 
 export const EXTRACTABLE_FIELDS = [
+  "statement",
   "pain_obstacle",
   "pain_consequence",
   "mentioned_budget",
@@ -18,6 +19,8 @@ export const EXTRACTABLE_FIELDS = [
 export type ExtractableField = (typeof EXTRACTABLE_FIELDS)[number];
 
 export interface ExtractionInput {
+  instructions?: string;
+  promptVersion?: string;
   formKey: string;
   formVersion: number;
   policyKey: string;

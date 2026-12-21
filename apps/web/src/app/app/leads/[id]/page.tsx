@@ -1,5 +1,14 @@
 import { detail } from "@leadops/db";
-import { can, fields, STAGE_LABELS, segments, transitions } from "@leadops/domain";
+import {
+  can,
+  FACTOR_LABELS,
+  fields,
+  followUps,
+  PAIN_RATINGS,
+  STAGE_LABELS,
+  segments,
+  transitions,
+} from "@leadops/domain";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -34,6 +43,7 @@ export default async function Page({
   const { l, c, segment, history, claims, team } = r,
     s = l.assessment,
     q = await searchParams;
+  const run = l.enrichment;
   return (
     <div className="space-y-5 text-sm [overflow-wrap:anywhere] [&_section]:rounded-xl [&_section]:border [&_section]:p-5 [&_h2]:mb-3 [&_h2]:text-base [&_h2]:font-semibold">
       <Link href="/app/leads" className="underline">
@@ -66,9 +76,78 @@ export default async function Page({
               Rules · {s?.segment} · {s?.eligibility}
             </p>
             <p>{s?.reason}</p>
-            <p className="my-2 text-xs text-muted-foreground">{s?.policy}</p>
-            {facts(s?.factors)}
+            <p className="my-2 text-xs text-muted-foreground">
+              {s?.policy} · {s?.rubricRevision ?? "rubric-v1"}
+            </p>
+            {s && (
+              <dl className="divide-y">
+                {Object.entries(FACTOR_LABELS).map(([factor, label]) => {
+                  const key = factor as keyof typeof FACTOR_LABELS;
+                  const question = {
+                    budget: "business_budget",
+                    timeline: "buy_timeline",
+                    authority: "decision_authority",
+                    impact: "impact",
+                    obstacle: "obstacle",
+                    fit: "",
+                  }[key];
+                  const missing = s.unknown.includes(question);
+                  return (
+                    <div key={key} className="grid grid-cols-[1fr_auto] gap-x-3 py-2">
+                      <dt>
+                        {label}
+                        {key === "fit" && s.fitBreakdown && (
+                          <span className="block text-xs text-muted-foreground">
+                            Operating status {s.fitBreakdown.operating}/{s.fitBreakdown.operatingMax} · Goal
+                            match {s.fitBreakdown.goal}/{s.fitBreakdown.goalMax}
+                          </span>
+                        )}
+                      </dt>
+                      <dd className="tabular-nums">
+                        {missing
+                          ? `Unknown / ${s.factorMaxima?.[key] ?? "—"}`
+                          : `${s.factors[key]} / ${s.factorMaxima?.[key] ?? "—"}`}
+                      </dd>
+                    </div>
+                  );
+                })}
+              </dl>
+            )}
+            {s?.unknown.length ? (
+              <p className="mt-2 text-xs text-muted-foreground">
+                The total counts supported points. Unknown criteria are provisional.
+              </p>
+            ) : null}
             <p>Unknown · {s?.unknown.join(", ") || "None"}</p>
+          </section>
+          <section>
+            <h2>Written evidence</h2>
+            {run?.status === "ready" ? (
+              <>
+                <p className="text-muted-foreground">
+                  Mock extraction · {run.revision} · {run.durationMs} ms
+                </p>
+                {!run.evidence.length && <p>No supported statements found.</p>}
+                {run.evidence.map((item) => (
+                  <div key={`${item.source}-${item.quote}`} className="mt-4 border-l-2 border-primary pl-3">
+                    <p className="font-medium">
+                      {item.kind === "context" ? "Context only" : item.kind.replaceAll("_", " ")} ·{" "}
+                      {item.source.replaceAll("_", " ")}
+                    </p>
+                    <blockquote className="mt-1">“{item.quote}”</blockquote>
+                  </div>
+                ))}
+                <p className="mt-4 text-xs text-muted-foreground">
+                  Quoted claims are unverified. Staff verification takes priority.
+                </p>
+              </>
+            ) : (
+              <p>
+                {!run || run.status === "empty"
+                  ? "No written answers to review."
+                  : `Mock text review ${run.status} · rules only. ${run.error?.replaceAll("_", " ") ?? ""} ${run.attempt ? `Attempt ${run.attempt} of 3.` : ""}`}
+              </p>
+            )}
           </section>
           <section>
             <h2>Verified facts</h2>
@@ -96,6 +175,9 @@ export default async function Page({
                   Action
                   <select name="action" className="mt-1 block w-full rounded-lg border bg-background p-2">
                     <option value="note">Add note</option>
+                    {run?.status === "failed" && can(d.actor.role, "outbox.replay") && (
+                      <option value="retry">Retry text review</option>
+                    )}
                     {!l.assignedUserId && <option value="claim">Claim lead</option>}
                     {!c.suppressed && <option value="suppress">Mark do not contact</option>}
                     {can(d.actor.role, "leads.assign") && (
@@ -132,13 +214,15 @@ export default async function Page({
                         ))}
                       </optgroup>
                     ))}
-                    {["obstacle", "impact"].flatMap((k) =>
-                      ["yes", "no"].map((v) => (
-                        <option key={k + v} value={`verify|${k}:${v}`}>
-                          Verify documented {k} · {v}
-                        </option>
-                      )),
-                    )}
+                    {(["obstacle", "impact"] as const).map((key) => (
+                      <optgroup key={key} label={`Rate ${FACTOR_LABELS[key]} (staff verified)`}>
+                        {PAIN_RATINGS.map((rating) => (
+                          <option key={rating} value={`verify|${key}:${rating}`}>
+                            {FACTOR_LABELS[key]} {rating}/10{rating === "0" ? " · none" : ""}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
                   </select>
                 </label>
                 <label htmlFor="note">
@@ -153,10 +237,11 @@ export default async function Page({
             <h2>Conversation guide</h2>
             <p>May I ask a few questions about your marketing goals?</p>
             <ul className="mt-3 list-disc space-y-1 pl-4">
-              <li>What is getting in the way today?</li>
-              <li>How does that affect your business?</li>
-              <li>What budget and start date would work?</li>
-              <li>Who else helps decide?</li>
+              {followUps(s?.unknown ?? [], s?.reason === "Budget conflicts with written answer").map(
+                (question) => (
+                  <li key={question}>{question}</li>
+                ),
+              )}
             </ul>
           </section>
           <section>

@@ -88,7 +88,8 @@ describe("workspace isolation", () => {
 
   it("returns null for an unknown workspace and zeroed stats for an empty queue", async () => {
     expect(await getWorkspaceOverview(db, "00000000-0000-0000-0000-000000000000")).toBeNull();
-    expect(await getQueueStats(db, workspaces[DEMO_WORKSPACE_SLUG] ?? "")).toEqual({
+    expect((await getQueueStats(db, workspaces[DEMO_WORKSPACE_SLUG] ?? "")).pending).toBeGreaterThan(0);
+    expect(await getQueueStats(db, "00000000-0000-0000-0000-000000000000")).toEqual({
       pending: 0,
       running: 0,
       succeeded: 0,
