@@ -2,7 +2,7 @@
 
 A portfolio project that turns an ad click into a traceable, qualified sales opportunity. The initial demo needs no real ads, API credentials, phone calls or paid infrastructure.
 
-**Status: M1 (foundation) merged; M2 (public funnel and durable ingestion) implemented, in review.** You can run the public campaign funnel locally:
+**Status: M1 and M2 merged. M3 CRM available on the feature branch.** You can run the public campaign funnel locally:
 
 - A landing page with a labelled demo video slot and transcript.
 - A multi-step questionnaire with UTM attribution.
@@ -11,7 +11,20 @@ A portfolio project that turns an ad click into a traceable, qualified sales opp
 - Guide delivery through the background worker using a mock mail adapter.
 - A staff overview showing each submission's delivery state, with a Resend action.
 
-Underneath that: role-based staff sign-in, a seeded synthetic workspace, database invariants, a transactional outbox and CI. CRM screens, qualification, booking and voice modules are not built yet. No deployment or benchmarks exist. See [STATUS.md](STATUS.md).
+Underneath that: role-based staff sign-in, a seeded synthetic workspace, database invariants, a transactional outbox and CI. Booking and voice modules are planned. No deployment or benchmarks exist. See [STATUS.md](STATUS.md).
+
+## Try the CRM
+
+Run `pnpm db:migrate` before starting an existing installation. Sign in as the demo owner, open [/app/leads](http://localhost:3000/app/leads), choose Hot and open a name. Compare the rule breakdown with submitted answers. Pick an action, enter a reason and save. Check History and the matching stage in [/app/pipeline](http://localhost:3000/app/pipeline).
+
+At [/app/import](http://localhost:3000/app/import), add one lead or preview up to 100 rows before saving. Try this synthetic CSV once.
+
+```csv
+full_name,email,company,operating_status,primary_goal,business_budget,buy_timeline,decision_authority
+Lee Demo,lee-m3@example.test,Sample Studio,active,improve_conversion,2000_4999,now_14d,shared
+```
+
+Imported leads have no follow-up consent. No email jobs are queued. See [verification and limits](docs/results/M3.md).
 
 ## User journeys
 

@@ -1,0 +1,181 @@
+import { detail } from "@leadops/db";
+import { can, fields, STAGE_LABELS, segments, transitions } from "@leadops/domain";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { authorizeRequest } from "@/lib/server/actor";
+import { getDb } from "@/lib/server/db";
+import { update } from "../../actions";
+
+function facts(o: unknown) {
+  return (
+    <dl className="divide-y">
+      {Object.entries(o ?? {}).map(([k, v]) => (
+        <div key={k} className="grid grid-cols-[2fr_3fr] gap-3 py-2">
+          <dt className="text-muted-foreground">{k.replaceAll("_", " ")}</dt>
+          <dd>{typeof v === "object" ? JSON.stringify(v) : String(v)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+export default async function Page({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ error?: string; saved?: string }>;
+}) {
+  const d = await authorizeRequest("leads.read");
+  if (!d.ok) notFound();
+  const r = await detail(getDb(), d.actor, (await params).id);
+  if (!r) notFound();
+  const { l, c, segment, history, claims, team } = r,
+    s = l.assessment,
+    q = await searchParams;
+  return (
+    <div className="space-y-5 text-sm [overflow-wrap:anywhere] [&_section]:rounded-xl [&_section]:border [&_section]:p-5 [&_h2]:mb-3 [&_h2]:text-base [&_h2]:font-semibold">
+      <Link href="/app/leads" className="underline">
+        ← All leads
+      </Link>
+      <header>
+        <h1 className="text-2xl font-semibold tracking-tight">{c.fullName}</h1>
+        <p>
+          {c.company} · {c.emailNormalized} {c.phoneE164}
+        </p>
+        <p className="mt-2 text-muted-foreground">
+          {STAGE_LABELS[l.stage]} · {r.owner ?? "Unassigned"} · Human follow-up{" "}
+          {c.suppressed ? "suppressed" : r.permission ? "permitted" : "blocked"} · {r.campaign}
+        </p>
+      </header>
+      {q.error ? (
+        <p role="alert">Change rejected. Refresh and check the current stage and reason.</p>
+      ) : q.saved ? (
+        <p role="status">Change saved</p>
+      ) : null}
+      <div className="grid gap-5 md:grid-cols-2">
+        <div className="space-y-5">
+          <section>
+            <h2 className="flex justify-between capitalize">
+              {segment.replaceAll("_", " ")} <span>{s?.score} / 100</span>
+            </h2>
+            {c.identityConflict && <strong>Identity conflict · review required</strong>}
+            {l.overrideSegment && <p>Override recorded · {l.overrideSegment}</p>}
+            <p>
+              Rules · {s?.segment} · {s?.eligibility}
+            </p>
+            <p>{s?.reason}</p>
+            <p className="my-2 text-xs text-muted-foreground">{s?.policy}</p>
+            {facts(s?.factors)}
+            <p>Unknown · {s?.unknown.join(", ") || "None"}</p>
+          </section>
+          <section>
+            <h2>Verified facts</h2>
+            {Object.keys(l.verified).length ? facts(l.verified) : "No facts verified by staff yet."}
+          </section>
+          <section>
+            <h2>Submitted answers</h2>
+            {claims.map((x, i) => (
+              <details key={x.id} open={!i}>
+                <summary className="cursor-pointer">
+                  {x.source} · {x.submittedAt.toISOString()}
+                </summary>
+                {facts(x.answers)}
+                {facts(x.attribution)}
+              </details>
+            ))}
+          </section>
+        </div>
+        <div className="space-y-5">
+          {can(d.actor.role, "leads.write") && (
+            <section>
+              <h2>Update lead</h2>
+              <form action={update.bind(null, l.id, l.version)} className="grid gap-3">
+                <label>
+                  Action
+                  <select name="action" className="mt-1 block w-full rounded-lg border bg-background p-2">
+                    <option value="note">Add note</option>
+                    {!l.assignedUserId && <option value="claim">Claim lead</option>}
+                    {!c.suppressed && <option value="suppress">Mark do not contact</option>}
+                    {can(d.actor.role, "leads.assign") && (
+                      <optgroup label="Assignment">
+                        <option value="assign|">Unassign</option>
+                        {team.map((t) => (
+                          <option key={t.id} value={`assign|${t.id}`}>
+                            Assign to {t.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    <optgroup label="Pipeline">
+                      {transitions[l.stage].map((t) => (
+                        <option key={t} value={`stage|${t}`}>
+                          Move to {STAGE_LABELS[t]}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Priority">
+                      {segments.map((t) => (
+                        <option key={t} value={`override|${t}`}>
+                          Override · {t.replaceAll("_", " ")}
+                        </option>
+                      ))}
+                      <option value="override|">Restore automatic ranking</option>
+                    </optgroup>
+                    {fields.map((f) => (
+                      <optgroup key={f.id} label={f.label}>
+                        {f.options.map((o) => (
+                          <option key={o.value} value={`verify|${f.id}:${o.value}`}>
+                            Verify {f.id} · {o.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                    {["obstacle", "impact"].flatMap((k) =>
+                      ["yes", "no"].map((v) => (
+                        <option key={k + v} value={`verify|${k}:${v}`}>
+                          Verify documented {k} · {v}
+                        </option>
+                      )),
+                    )}
+                  </select>
+                </label>
+                <label htmlFor="note">
+                  Note, reason or evidence
+                  <Textarea id="note" required name="note" maxLength={1000} />
+                </label>
+                <Button type="submit">Save change</Button>
+              </form>
+            </section>
+          )}
+          <section>
+            <h2>Conversation guide</h2>
+            <p>May I ask a few questions about your marketing goals?</p>
+            <ul className="mt-3 list-disc space-y-1 pl-4">
+              <li>What is getting in the way today?</li>
+              <li>How does that affect your business?</li>
+              <li>What budget and start date would work?</li>
+              <li>Who else helps decide?</li>
+            </ul>
+          </section>
+          <section>
+            <h2>History</h2>
+            {history.map(({ event: e, name }) => (
+              <article key={e.id} className="border-t py-3">
+                <strong>{e.type}</strong> · {name ?? e.actorType}
+                <p className="text-xs text-muted-foreground">{e.occurredAt.toISOString()}</p>
+                {e.note && (
+                  <>
+                    <p className="mt-2">{e.note}</p>
+                    {facts(e.details)}
+                  </>
+                )}
+              </article>
+            ))}
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}

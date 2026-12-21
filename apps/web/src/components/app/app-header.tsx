@@ -20,7 +20,7 @@ export function AppHeader({
           <Brand />
         </Link>
         <Separator orientation="vertical" className="h-5" />
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="hidden min-w-0 items-center gap-2 md:flex">
           <span className="truncate text-sm font-medium">{workspaceName}</span>
           {isDemo && (
             <Badge variant="outline" className="hidden shrink-0 sm:inline-flex">
@@ -28,14 +28,15 @@ export function AppHeader({
             </Badge>
           )}
         </div>
-        <nav aria-label="Workspace" className="ml-4 hidden items-center gap-1 sm:flex">
-          <Link
-            href="/app"
-            aria-current="page"
-            className="rounded-md px-2.5 py-1.5 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-muted"
-          >
+        <nav
+          aria-label="Workspace"
+          className="flex items-center gap-3 text-sm font-medium [&_a:hover]:underline"
+        >
+          <Link href="/app" className="hidden sm:block">
             Overview
           </Link>
+          <Link href="/app/leads">Leads</Link>
+          <Link href="/app/pipeline">Pipeline</Link>
         </nav>
         <div className="ml-auto">
           <UserMenu {...user} />

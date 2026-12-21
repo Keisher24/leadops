@@ -23,6 +23,7 @@ import {
   submission,
   workspace,
 } from "../schema";
+import { assess } from "./crm";
 
 /* ------------------------------------------------------------------------------------
  * Public funnel lookup
@@ -287,6 +288,7 @@ export async function ingestSubmission(db: Database, input: IngestInput): Promis
       })
       .returning({ id: submission.id, submittedAt: submission.submittedAt });
     if (!sub) throw new Error("submission insert failed");
+    await assess(tx, funnel.workspaceId, leadId, sub.id);
 
     // --- Consent ledger: the guide request itself plus each purpose explicitly ticked.
     // Unticked boxes are not treated as revocations; revoking is an explicit action.
