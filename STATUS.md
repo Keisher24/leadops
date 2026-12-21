@@ -8,7 +8,7 @@ As of 2026-12-21, M2 merged through [PR #2](https://github.com/Keisher24/leadops
 | M1 — repository foundation | Merged (`87fbc8c`) | [PR #1](https://github.com/Keisher24/leadops/pull/1); [docs/results/M1.md](docs/results/M1.md); [ADR 0001](docs/adr/0001-foundation-stack.md) |
 | M2 — public funnel and durable ingestion | Merged (ceeea73) | Branch `feat/m2-funnel-capture`, [PR #2](https://github.com/Keisher24/leadops/pull/2); [docs/results/M2.md](docs/results/M2.md); [ADR 0002](docs/adr/0002-funnel-ingestion-and-receipts.md) |
 | M3 — CRM and manual qualification | [PR #3](https://github.com/Keisher24/leadops/pull/3) merged (ac36f71) | [M3 checks](docs/results/M3.md) · [ADR](docs/adr/0003-crm.md) |
-| M4 — AI extraction, ranking and evaluations | Mock implemented, pending review | [Results](docs/results/M4.md) · [ADR](docs/adr/0004-enrichment.md) |
+| M4 — AI extraction, ranking and evaluations | [PR #4](https://github.com/Keisher24/leadops/pull/4) open for review | [Results](docs/results/M4.md) · [ADR](docs/adr/0004-enrichment.md) |
 | M5 — communications and booking | Not started | — |
 | M6 — Meta integration fixtures, analytics and core scale verification | Not started | — |
 | M7 — optional voice setter simulator and adapter | Deferred until core OS verified | — |
