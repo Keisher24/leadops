@@ -3,6 +3,7 @@ import {
   classify,
   type Enrichment,
   type Evidence,
+  evidenceStrength,
   type JobPayload,
   model,
   prompt,
@@ -24,8 +25,10 @@ export function grounded(input: ExtractionInput, raw: unknown): Evidence[] | nul
     const answer = input.answers.find((a) => a.questionId === source);
     if (!answer || !sentences(answer.text).includes(quote) || fact.value !== quote) return null;
     if (fact.field !== "statement") return null;
-    if (!evidence.some((item) => item.quote === quote && item.source === source))
-      evidence.push({ kind: classify(source, quote), quote, source });
+    if (!evidence.some((item) => item.quote === quote && item.source === source)) {
+      const kind = classify(source, quote);
+      evidence.push({ kind, quote, source, strength: evidenceStrength(kind, quote) });
+    }
   }
   return evidence;
 }

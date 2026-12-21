@@ -1,5 +1,14 @@
 import { detail } from "@leadops/db";
-import { can, fields, followUps, STAGE_LABELS, segments, transitions } from "@leadops/domain";
+import {
+  can,
+  FACTOR_LABELS,
+  fields,
+  followUps,
+  PAIN_RATINGS,
+  STAGE_LABELS,
+  segments,
+  transitions,
+} from "@leadops/domain";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -67,8 +76,48 @@ export default async function Page({
               Rules · {s?.segment} · {s?.eligibility}
             </p>
             <p>{s?.reason}</p>
-            <p className="my-2 text-xs text-muted-foreground">{s?.policy}</p>
-            {facts(s?.factors)}
+            <p className="my-2 text-xs text-muted-foreground">
+              {s?.policy} · {s?.rubricRevision ?? "rubric-v1"}
+            </p>
+            {s && (
+              <dl className="divide-y">
+                {Object.entries(FACTOR_LABELS).map(([factor, label]) => {
+                  const key = factor as keyof typeof FACTOR_LABELS;
+                  const question = {
+                    budget: "business_budget",
+                    timeline: "buy_timeline",
+                    authority: "decision_authority",
+                    impact: "impact",
+                    obstacle: "obstacle",
+                    fit: "",
+                  }[key];
+                  const missing = s.unknown.includes(question);
+                  return (
+                    <div key={key} className="py-2">
+                      <div className="flex justify-between gap-3">
+                        <dt>{label}</dt>
+                        <dd className="tabular-nums">
+                          {missing
+                            ? `Unknown / ${s.factorMaxima?.[key] ?? "—"}`
+                            : `${s.factors[key]} / ${s.factorMaxima?.[key] ?? "—"}`}
+                        </dd>
+                      </div>
+                      {key === "fit" && s.fitBreakdown && (
+                        <p className="text-xs text-muted-foreground">
+                          Operating status {s.fitBreakdown.operating}/{s.fitBreakdown.operatingMax} · Goal
+                          match {s.fitBreakdown.goal}/{s.fitBreakdown.goalMax}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </dl>
+            )}
+            {s?.unknown.length ? (
+              <p className="mt-2 text-xs text-muted-foreground">
+                The total counts supported points. Unknown criteria are provisional.
+              </p>
+            ) : null}
             <p>Unknown · {s?.unknown.join(", ") || "None"}</p>
           </section>
           <section>
@@ -165,13 +214,15 @@ export default async function Page({
                         ))}
                       </optgroup>
                     ))}
-                    {["obstacle", "impact"].flatMap((k) =>
-                      ["yes", "no"].map((v) => (
-                        <option key={k + v} value={`verify|${k}:${v}`}>
-                          Verify documented {k} · {v}
-                        </option>
-                      )),
-                    )}
+                    {(["obstacle", "impact"] as const).map((key) => (
+                      <optgroup key={key} label={`Rate ${FACTOR_LABELS[key]} (staff verified)`}>
+                        {PAIN_RATINGS.map((rating) => (
+                          <option key={rating} value={`verify|${key}:${rating}`}>
+                            {FACTOR_LABELS[key]} {rating}/10{rating === "0" ? " · none" : ""}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
                   </select>
                 </label>
                 <label htmlFor="note">

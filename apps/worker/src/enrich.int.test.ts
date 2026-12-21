@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   assess,
+  backfill,
   change,
   claimJobs,
   DEMO_CAMPAIGN_SLUG,
@@ -157,5 +158,23 @@ it("exposes failed state after the final worker lease expires", async () => {
     status: "failed",
     attempt: 3,
     error: "worker_unavailable",
+  });
+});
+
+it("recalculates saved leads under the new rubric without dropping staff decisions", async () => {
+  const { actor, current, payload, ctx } = await submit("We occasionally lose bookings.");
+  await enrich(payload, ctx, new MockExtractor());
+  const saved = await current();
+  await change(db, actor, saved.id, saved.version, "verify", "impact:3", "Confirmed");
+  const graded = await current();
+  if (!graded.assessment) throw Error("Missing assessment");
+  await db
+    .update(schema.lead)
+    .set({ assessment: { ...graded.assessment, rubricRevision: "rubric-v1", score: 80 } })
+    .where(eq(schema.lead.id, saved.id));
+  await backfill(db);
+  expect(await current()).toMatchObject({
+    assessment: { rubricRevision: "rubric-v2", score: 83 },
+    verified: { impact: "3" },
   });
 });

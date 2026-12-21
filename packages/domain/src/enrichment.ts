@@ -23,6 +23,7 @@ export type Evidence = {
   kind: "obstacle" | "impact" | "budget_conflict" | "context";
   source: string;
   quote: string;
+  strength?: 2 | 3;
 };
 export type Enrichment = {
   status: "pending" | "retrying" | "failed" | "ready" | "empty";
@@ -46,6 +47,8 @@ export function sentences(text: string) {
 // labels a true substring within a negation as explicit.
 export function classify(source: string, quote: string): Evidence["kind"] {
   if (source !== "pain_details") return "context";
+  if (evidenceStrength("obstacle", quote)) return "obstacle";
+  if (evidenceStrength("impact", quote)) return "impact";
   if (
     /^(?:our leads are (?:poor quality|unqualified)|most leads never answer the phone|lead quality from our current ads is poor; most inquiries are outside our service area|our ads get clicks but most leads never answer the phone)[.!]?$/i.test(
       quote,
@@ -61,6 +64,18 @@ export function classify(source: string, quote: string): Evidence["kind"] {
   if (/^we have no (?:approved )?budget[.!]?$/i.test(quote)) return "budget_conflict";
   return "context";
 }
+export function evidenceStrength(kind: Evidence["kind"], quote: string): 2 | 3 | undefined {
+  if (
+    kind === "obstacle" &&
+    /^some (?:leads are unqualified|inquiries are outside our service area)[.!]?$/i.test(quote)
+  )
+    return 3;
+  if (
+    kind === "impact" &&
+    /^we (?:occasionally lose bookings|spend extra time following up)[.!]?$/i.test(quote)
+  )
+    return 2;
+}
 export function enrichedQualification(
   p: PolicyDefinition,
   raw: Record<string, unknown>,
@@ -69,7 +84,11 @@ export function enrichedQualification(
   evidence: Evidence[],
 ) {
   const signals: Record<string, string> = {};
-  for (const e of evidence) if (e.kind === "obstacle" || e.kind === "impact") signals[e.kind] = "yes";
+  for (const item of evidence) {
+    if (item.kind !== "obstacle" && item.kind !== "impact") continue;
+    const points = item.strength ?? evidenceStrength(item.kind, item.quote) ?? 10;
+    signals[item.kind] = String(Math.max(Number(signals[item.kind] ?? 0), points));
+  }
   const result = qualify(p, raw, { ...signals, ...verified }, identity);
   if (
     !identity &&

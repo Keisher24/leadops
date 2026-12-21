@@ -115,7 +115,7 @@ Ranked queue, stage view, manual and CSV intake, evidence, overrides, assignment
 
 ## M4 and next task
 
-Written answers now queue scoped mock extraction with evidence checks, retries, owner recovery and rules fallback. Local checks passed (117 unit, 72 database, 36 browser). The 150 synthetic cases include 50 held-out examples. Mock-assisted precision for qualified-now was 8/9, below target. Keep decisions with staff. Independent labels and real provider evaluation remain pending. After M4 review, M5 covers manual follow-up and simulated booking.
+Written answers now queue scoped mock extraction with evidence checks, retries, owner recovery and rules fallback. Local checks passed (117 unit, 72 database, 36 browser). The 150 synthetic cases include 50 held-out examples. Mock-assisted precision for qualified-now was 8/9, below target. Keep decisions with staff. Independent labels and real provider evaluation remain pending. Rubric-v2 adds partial credit, per-criterion maxima and staff ratings for obstacle and impact. Its local checks passed (119 unit, 73 database, build and both evals). After M4 review, M5 covers manual follow-up and simulated booking.
 
 ## Blockers / owner inputs pending
 

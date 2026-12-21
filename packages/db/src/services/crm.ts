@@ -1,22 +1,26 @@
 import { createHash } from "node:crypto";
 import {
   can,
+  classify,
   type Enrichment,
   enrichedQualification,
+  evidenceStrength,
   fields,
   intakeSchema,
   model,
+  PAIN_RATINGS,
   type PipelineStage,
   policyDefinitionSchema,
   prompt,
   type Role,
+  RUBRIC_REVISION,
   revision,
   type Segment,
   segments,
   textAnswers,
   transitions,
 } from "@leadops/domain";
-import { and, asc, desc, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import type { Database, Executor } from "../client";
 import { recordAudit } from "../repositories/audit";
 import { enqueueJob, replayDeadJob } from "../repositories/outbox";
@@ -87,7 +91,12 @@ export async function assess(db: Executor, ws: string, id: string, sub?: string)
       dedupeKey: `${r.submissionId}:${hash}`,
       maxAttempts: 3,
     });
+  enrichment.evidence = enrichment.evidence.map((item) => {
+    const kind = classify(item.source, item.quote);
+    return { ...item, kind, strength: evidenceStrength(kind, item.quote) };
+  });
   const assessment = {
+    rubricRevision: RUBRIC_REVISION,
     ...enrichedQualification(p, raw, r.verified, r.conflict, enrichment.evidence),
     policy: `${p.key} v${r.version} · ${p.currency}`,
     submissionId: r.submissionId,
@@ -95,12 +104,16 @@ export async function assess(db: Executor, ws: string, id: string, sub?: string)
   await db.update(lead).set({ assessment, enrichment, updatedAt: lead.updatedAt }).where(scope(ws, id));
 }
 export async function backfill(db: Database) {
+  const needsReassessment = or(
+    isNull(lead.enrichment),
+    sql`${lead.assessment}->>'rubricRevision' is distinct from ${RUBRIC_REVISION}`,
+  );
   let cursor: string | undefined;
   while (true) {
     const batch = await db
       .select({ id: lead.id, ws: lead.workspaceId })
       .from(lead)
-      .where(and(isNull(lead.enrichment), cursor ? gt(lead.id, cursor) : undefined))
+      .where(and(needsReassessment, cursor ? gt(lead.id, cursor) : undefined))
       .orderBy(lead.id)
       .limit(100);
     if (!batch.length) return;
@@ -109,7 +122,7 @@ export async function backfill(db: Database) {
         const [current] = await tx
           .select({ assessment: lead.assessment })
           .from(lead)
-          .where(and(scope(row.ws, row.id), isNull(lead.enrichment)))
+          .where(and(scope(row.ws, row.id), needsReassessment))
           .for("update");
         if (current) await assess(tx, row.ws, row.id, current.assessment?.submissionId);
       });
@@ -155,6 +168,7 @@ export async function queue(db: Database, a: Staff, view = "", search = "", page
     .orderBy(
       sql`case when ${lead.stage} in ('lost','won','disqualified','booked','attended') then 6 when ${segment}='qualified_now' and ${permission} then 0 when ${segment}='qualified_now' then 1 when ${segment}='review' then 2 when ${segment}='qualified_later' then 3 when ${segment}='budget_limited' then 4 else 5 end`,
       sql`${lead.assessment}->>'policy'`,
+      sql`${lead.assessment}->>'rubricRevision'`,
       sql`(${lead.assessment}->>'score')::int desc nulls last`,
       asc(lead.nextActionAt),
       lead.createdAt,
@@ -284,7 +298,7 @@ export async function change(
         !v ||
         !(
           fields.some((f) => f.id === key && f.options.some((o) => o.value === v)) ||
-          (["impact", "obstacle"].includes(key) && ["yes", "no"].includes(v))
+          (["impact", "obstacle"].includes(key) && ["yes", "no", ...PAIN_RATINGS].includes(v))
         )
       )
         return false;

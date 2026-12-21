@@ -26,4 +26,8 @@ test("submitted answers become cited evidence on a lead", async ({ page, request
       await page.setViewportSize({ width, height: 1000 });
       await page.screenshot({ path: `../../docs/screenshots/m4/evidence-${width}.png` });
     }
+  await page.getByLabel("Action").selectOption("verify|impact:2");
+  await page.getByRole("textbox", { name: "Note, reason or evidence" }).fill("Staff confirmed minor impact");
+  await page.getByRole("button", { name: "Save change" }).click();
+  await expect(page.getByText("84 / 100")).toBeVisible();
 });
