@@ -1,3 +1,4 @@
+import type { Assessment, Segment } from "@leadops/domain";
 import { CONSENT_LEDGER_PURPOSES, DELIVERY_STATUSES, PIPELINE_STAGES, ROLES } from "@leadops/domain";
 import { sql } from "drizzle-orm";
 import {
@@ -222,6 +223,7 @@ export const contact = pgTable(
     company: text("company"),
     timeZone: text("time_zone"),
     /** Set when inputs disagree about identity; never auto-merged. */
+    suppressed: boolean("suppressed").notNull().default(false),
     identityConflict: boolean("identity_conflict").notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -253,6 +255,9 @@ export const lead = pgTable(
     source: leadSourceEnum("source").notNull(),
     stage: stageEnum("stage").notNull().default("new"),
     assignedUserId: text("assigned_user_id").references(() => user.id, { onDelete: "set null" }),
+    assessment: jsonb("assessment").$type<Assessment>(),
+    verified: jsonb("verified").$type<Record<string, string>>().notNull().default({}),
+    overrideSegment: text("override_segment").$type<Segment>(),
     nextActionAt: timestamp("next_action_at", { withTimezone: true }),
     /** Optimistic concurrency version, incremented on every update. */
     version: integer("version").notNull().default(1),
@@ -363,6 +368,7 @@ export const activity = pgTable(
       .notNull()
       .references(() => workspace.id, { onDelete: "cascade" }),
     leadId: uuid("lead_id").notNull(),
+    note: text("note"),
     type: text("type").notNull(),
     actorType: actorTypeEnum("actor_type").notNull(),
     actorUserId: text("actor_user_id").references(() => user.id, { onDelete: "set null" }),

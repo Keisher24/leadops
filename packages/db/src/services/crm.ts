@@ -1,0 +1,315 @@
+import { createHash } from "node:crypto";
+import {
+  can,
+  fields,
+  intakeSchema,
+  type PipelineStage,
+  policyDefinitionSchema,
+  qualify,
+  type Role,
+  type Segment,
+  segments,
+  transitions,
+} from "@leadops/domain";
+import { and, asc, desc, eq, gt, isNull, sql } from "drizzle-orm";
+import type { Database, Executor } from "../client";
+import { recordAudit } from "../repositories/audit";
+import { activity, campaign, contact, lead, membership, policyVersion, submission, user } from "../schema";
+
+type Staff = { workspaceId: string; userId: string; role: Role };
+const scope = (ws: string, id: string) => and(eq(lead.workspaceId, ws), eq(lead.id, id));
+export async function assess(db: Executor, ws: string, id: string, sub?: string) {
+  const [r] = await db
+    .select({
+      definition: policyVersion.definition,
+      version: policyVersion.version,
+      verified: lead.verified,
+      conflict: contact.identityConflict,
+      answers: submission.answers,
+      submissionId: submission.id,
+    })
+    .from(lead)
+    .innerJoin(campaign, eq(lead.campaignId, campaign.id))
+    .innerJoin(policyVersion, eq(campaign.policyVersionId, policyVersion.id))
+    .innerJoin(contact, eq(contact.id, lead.contactId))
+    .innerJoin(submission, eq(submission.leadId, lead.id))
+    .where(and(scope(ws, id), sub ? eq(submission.id, sub) : undefined))
+    .orderBy(desc(submission.submittedAt), desc(submission.id))
+    .limit(1);
+  if (!r) return;
+  const p = policyDefinitionSchema.parse(r.definition);
+  const assessment = {
+    ...qualify(p, r.answers as Record<string, unknown>, r.verified, r.conflict),
+    policy: `${p.key} v${r.version} · ${p.currency}`,
+    submissionId: r.submissionId,
+  };
+  await db.update(lead).set({ assessment, updatedAt: lead.updatedAt }).where(scope(ws, id));
+}
+export async function backfill(db: Database) {
+  let cursor: string | undefined;
+  while (true) {
+    const batch = await db
+      .select({ id: lead.id, ws: lead.workspaceId })
+      .from(lead)
+      .where(and(isNull(lead.assessment), cursor ? gt(lead.id, cursor) : undefined))
+      .orderBy(lead.id)
+      .limit(100);
+    if (!batch.length) return;
+    for (const row of batch) {
+      await assess(db, row.ws, row.id);
+      cursor = row.id;
+    }
+  }
+}
+const permission = sql<boolean>`coalesce((select action='grant' from consent_event ce where ce.contact_id=${contact.id} and ce.workspace_id=${lead.workspaceId} and purpose='human_follow_up' order by occurred_at desc,id desc limit 1),false) and not ${contact.suppressed} and not ${contact.identityConflict}`;
+const segment = sql<Segment>`case when ${contact.identityConflict} then 'review' else coalesce(${lead.overrideSegment},${lead.assessment}->>'segment','review') end`;
+export async function queue(db: Database, a: Staff, view = "", search = "", page = 0, stage = "") {
+  if (!can(a.role, "leads.read")) throw Error("Forbidden");
+  const filters: Record<string, ReturnType<typeof sql>> = {
+    hot: sql`${segment}='qualified_now'`,
+    review: sql`${segment}='review'`,
+    nurture: sql`(${segment} in ('budget_limited','qualified_later') or ${lead.stage}='nurture')`,
+    uncontacted: sql`${lead.stage}='new'`,
+    due: sql`${lead.nextActionAt}<=now()`,
+    booked: sql`${lead.stage}='booked'`,
+    mine: sql`${lead.assignedUserId}=${a.userId}`,
+  };
+  return db
+    .select({
+      l: lead,
+      c: contact,
+      owner: user.name,
+      permission,
+      segment,
+      last: sql<string>`(select max(occurred_at)::text from activity where lead_id=${lead.id} and workspace_id=${lead.workspaceId})`,
+    })
+    .from(lead)
+    .innerJoin(contact, eq(lead.contactId, contact.id))
+    .leftJoin(user, eq(user.id, lead.assignedUserId))
+    .where(
+      and(
+        eq(lead.workspaceId, a.workspaceId),
+        Object.hasOwn(filters, view) ? filters[view] : undefined,
+        stage ? sql`${lead.stage}::text=${stage}` : undefined,
+        search
+          ? sql`strpos(lower(concat_ws(' ',${contact.fullName},${contact.company},${contact.emailNormalized})),lower(${search.slice(0, 120)}))>0`
+          : undefined,
+      ),
+    )
+    .orderBy(
+      sql`case when ${lead.stage} in ('lost','won','disqualified','booked','attended') then 6 when ${segment}='qualified_now' and ${permission} then 0 when ${segment}='qualified_now' then 1 when ${segment}='review' then 2 when ${segment}='qualified_later' then 3 when ${segment}='budget_limited' then 4 else 5 end`,
+      sql`${lead.assessment}->>'policy'`,
+      sql`(${lead.assessment}->>'score')::int desc nulls last`,
+      asc(lead.nextActionAt),
+      lead.createdAt,
+      lead.id,
+    )
+    .limit(21)
+    .offset(page * 20);
+}
+export async function detail(db: Database, a: Staff, id: string) {
+  if (!can(a.role, "leads.read") || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) return;
+  const [row] = await db
+    .select({ l: lead, c: contact, permission, segment, campaign: campaign.name, owner: user.name })
+    .from(lead)
+    .innerJoin(contact, eq(contact.id, lead.contactId))
+    .leftJoin(campaign, eq(campaign.id, lead.campaignId))
+    .leftJoin(user, eq(user.id, lead.assignedUserId))
+    .where(scope(a.workspaceId, id));
+  if (!row) return;
+  const history = await db
+    .select({ event: activity, name: user.name })
+    .from(activity)
+    .leftJoin(user, eq(user.id, activity.actorUserId))
+    .where(and(eq(activity.workspaceId, a.workspaceId), eq(activity.leadId, id)))
+    .orderBy(desc(activity.occurredAt))
+    .limit(100);
+  const claims = await db
+    .select()
+    .from(submission)
+    .where(and(eq(submission.workspaceId, a.workspaceId), eq(submission.leadId, id)))
+    .orderBy(desc(submission.submittedAt))
+    .limit(20);
+  const team = await db
+    .select({ id: user.id, name: user.name })
+    .from(membership)
+    .innerJoin(user, eq(user.id, membership.userId))
+    .where(and(eq(membership.workspaceId, a.workspaceId), eq(membership.role, "setter")));
+  return { ...row, history, claims, team };
+}
+async function log(
+  db: Executor,
+  a: Staff,
+  leadId: string,
+  type: string,
+  note: string,
+  details: Record<string, string | null> = {},
+) {
+  const actor = { workspaceId: a.workspaceId, actorType: "user" as const, actorUserId: a.userId };
+  await db.insert(activity).values({ ...actor, leadId, type, note, details });
+  await recordAudit(db, { ...actor, action: type, targetType: "lead", targetId: leadId, details });
+}
+export async function change(
+  db: Database,
+  a: Staff,
+  id: string,
+  version: number,
+  kind: string,
+  value: string,
+  note: string,
+) {
+  if (
+    !can(a.role, "leads.write") ||
+    !note.trim() ||
+    note.length > 1000 ||
+    note.includes("\0") ||
+    !Number.isSafeInteger(version)
+  )
+    return false;
+  return db.transaction(async (tx) => {
+    const [l] = await tx.select().from(lead).where(scope(a.workspaceId, id)).for("update");
+    if (!l || l.version !== version) return false;
+    const patch: Partial<typeof lead.$inferInsert> = { version: version + 1 };
+    const details: Record<string, string | null> = {};
+    if (kind === "stage") {
+      if (!transitions[l.stage].includes(value as PipelineStage)) return false;
+      patch.stage = value as PipelineStage;
+      details.from = l.stage;
+      details.to = value;
+    } else if (kind === "override") {
+      if (value && !segments.includes(value as Segment)) return false;
+      patch.overrideSegment = (value || null) as Segment | null;
+      details.from = l.overrideSegment ?? l.assessment?.segment ?? null;
+      details.to = value || "automatic";
+      details.original = l.assessment?.segment ?? null;
+    } else if (kind === "assign") {
+      if (!can(a.role, "leads.assign")) return false;
+      if (
+        value &&
+        !(
+          await tx
+            .select()
+            .from(membership)
+            .where(
+              and(
+                eq(membership.workspaceId, a.workspaceId),
+                eq(membership.userId, value),
+                eq(membership.role, "setter"),
+              ),
+            )
+        ).length
+      )
+        return false;
+      patch.assignedUserId = value || null;
+      details.from = l.assignedUserId;
+      details.to = value || null;
+    } else if (kind === "claim") {
+      if (l.assignedUserId) return false;
+      patch.assignedUserId = a.userId;
+    } else if (kind === "verify") {
+      const [key, v] = value.split(":");
+      if (
+        !key ||
+        !v ||
+        !(
+          fields.some((f) => f.id === key && f.options.some((o) => o.value === v)) ||
+          (["impact", "obstacle"].includes(key) && ["yes", "no"].includes(v))
+        )
+      )
+        return false;
+      patch.verified = { ...l.verified, [key]: v };
+      details.field = key;
+      details.from = l.verified[key] ?? null;
+      details.to = v;
+    } else if (kind === "suppress") {
+      await tx
+        .update(contact)
+        .set({ suppressed: true })
+        .where(and(eq(contact.workspaceId, a.workspaceId), eq(contact.id, l.contactId)));
+    } else if (kind !== "note") return false;
+    await tx.update(lead).set(patch).where(scope(a.workspaceId, id));
+    if (kind === "verify") await assess(tx, a.workspaceId, id, l.assessment?.submissionId);
+    await log(tx, a, id, kind, note, details);
+    return true;
+  });
+}
+export async function addRows(
+  db: Database,
+  a: Staff,
+  rows: unknown[],
+  source: "manual" | "csv_import",
+  preview = false,
+) {
+  if (!can(a.role, "leads.write") || !rows.length || rows.length > 100)
+    return "Expected 1–100 rows and write access.";
+  const parsed = rows.map((r) => intakeSchema.safeParse(r));
+  const emails = new Set<string>();
+  for (const [i, r] of parsed.entries()) {
+    if (
+      !r.success ||
+      Object.values(r.data).some(
+        (v) => v && (/^[=+@-]/.test(v) || Array.from(v).some((ch) => ch.charCodeAt(0) < 32)),
+      )
+    )
+      return `Row ${i + 1} has invalid or unsafe fields.`;
+    if (emails.has(r.data.email)) return `Duplicate email on row ${i + 1}.`;
+    emails.add(r.data.email);
+  }
+  try {
+    return await db.transaction(async (tx) => {
+      const workspaceId = a.workspaceId;
+      const [c] = await tx
+        .select()
+        .from(campaign)
+        .where(and(eq(campaign.workspaceId, workspaceId), eq(campaign.status, "published")))
+        .orderBy(campaign.id)
+        .limit(1);
+      if (!c) return "No published campaign.";
+      for (const [i, email] of [...emails].entries()) {
+        if (
+          (
+            await tx
+              .select({ id: contact.id })
+              .from(contact)
+              .where(and(eq(contact.workspaceId, workspaceId), eq(contact.emailNormalized, email)))
+          ).length
+        )
+          return `Row ${i + 1} already exists. Search Leads to review it.`;
+      }
+      if (preview) return null;
+      for (const r of parsed) {
+        if (!r.success) throw Error("Invalid row");
+        const answers = r.data;
+        const [person] = await tx
+          .insert(contact)
+          .values({
+            workspaceId,
+            emailNormalized: answers.email,
+            fullName: answers.full_name,
+            company: answers.company,
+          })
+          .returning();
+        if (!person) throw Error("Contact insert failed");
+        const [l] = await tx
+          .insert(lead)
+          .values({ workspaceId, contactId: person.id, campaignId: c.id, source })
+          .returning();
+        if (!l) throw Error("Lead insert failed");
+        await tx.insert(submission).values({
+          workspaceId,
+          leadId: l.id,
+          formVersionId: c.formVersionId,
+          source,
+          answers,
+          normalized: { email: answers.email },
+          requestHash: createHash("sha256").update(JSON.stringify(answers)).digest("hex"),
+        });
+        await assess(tx, workspaceId, l.id);
+        await log(tx, a, l.id, source, "Created without follow-up permission");
+      }
+      return null;
+    });
+  } catch {
+    return "Could not save this batch. Check for duplicates and try again.";
+  }
+}

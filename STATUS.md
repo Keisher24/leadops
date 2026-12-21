@@ -1,15 +1,13 @@
 # Implementation status
 
-As of 2026-12-19: M1 is merged into `main` (squash commit `87fbc8c`, [PR #1](https://github.com/Keisher24/leadops/pull/1)). M2 (public funnel and durable ingestion) is implemented on branch `feat/m2-funnel-capture` and awaits owner review in [PR #2](https://github.com/Keisher24/leadops/pull/2). No CRM screens, qualification, booking or voice features exist yet.
-
-- Worktree: `/Users/enrayliu/orca/workspaces/leadops/LeadOps`, branch `feat/m2-funnel-capture` (from `main` at `87fbc8c`).
+As of 2026-12-21, M2 merged through [PR #2](https://github.com/Keisher24/leadops/pull/2) at ceeea73. Main CI passed in run 50580326723. M3 is on `feat/m3-crm` for owner review.
 
 | Milestone | State | Evidence |
 |---|---|---|
 | M0 — product specification | Complete | README and docs in repository |
 | M1 — repository foundation | Merged (`87fbc8c`) | [PR #1](https://github.com/Keisher24/leadops/pull/1); [docs/results/M1.md](docs/results/M1.md); [ADR 0001](docs/adr/0001-foundation-stack.md) |
-| M2 — public funnel and durable ingestion | Implemented, PR open for owner review | Branch `feat/m2-funnel-capture`, [PR #2](https://github.com/Keisher24/leadops/pull/2); [docs/results/M2.md](docs/results/M2.md); [ADR 0002](docs/adr/0002-funnel-ingestion-and-receipts.md) |
-| M3 — CRM and manual qualification | Not started (next) | — |
+| M2 — public funnel and durable ingestion | Merged (ceeea73) | Branch `feat/m2-funnel-capture`, [PR #2](https://github.com/Keisher24/leadops/pull/2); [docs/results/M2.md](docs/results/M2.md); [ADR 0002](docs/adr/0002-funnel-ingestion-and-receipts.md) |
+| M3 — CRM and manual qualification | [PR #3](https://github.com/Keisher24/leadops/pull/3) open for review | [M3 checks](docs/results/M3.md) · [ADR](docs/adr/0003-crm.md) |
 | M4 — AI extraction, ranking and evaluations | Not started | — |
 | M5 — communications and booking | Not started | — |
 | M6 — Meta integration fixtures, analytics and core scale verification | Not started | — |
@@ -111,13 +109,9 @@ One integration run failed intermittently (`dead-letters jobs with an invalid pa
 - No workspace switcher for multi-membership users.
 - Dark mode is defined but has no toggle and has not been reviewed.
 
-## Next task
+## M3 and next task
 
-M3 `feat: manage and rank leads in CRM`:
-- Lead list, detail and pipeline views using real data.
-- Manual add and CSV import.
-- Deterministic policy scoring with reasons.
-- History, override with a reason, and permissions.
+Ranked queue, stage view, manual and CSV intake, evidence, overrides, assignment, suppression and history implemented. Local checks passed (116 unit, 68 integration, 35 browser). See M3 checks for limits. No blocking asset dependencies for the demo. Review the CRM branch before M4 extraction and evals.
 
 ## Blockers / owner inputs pending
 
@@ -131,4 +125,4 @@ Final offer, target ICP, logo/colors, VSL (captioned), lead magnet PDF, qualific
 4. Set `RECEIPT_SIGNING_SECRET` in `.env`.
 5. Run `pnpm dev`.
 
-Try the funnel at http://localhost:3000/f/agency-guide?utm_source=demo&utm_medium=paid_social&utm_campaign=agency_guide. Compare this file against `git log` and the PR checks before starting M3.
+Try the funnel at http://localhost:3000/f/agency-guide?utm_source=demo&utm_medium=paid_social&utm_campaign=agency_guide. Compare this file against `git log` and the PR checks before starting M4.

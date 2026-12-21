@@ -19,6 +19,7 @@ import {
   workspace,
 } from "./schema";
 import { generateSeedLeads, type SeedLead } from "./seed-data";
+import { assess } from "./services/crm";
 
 export const DEMO_WORKSPACE_SLUG = "demo-agency";
 export const ISOLATION_WORKSPACE_SLUG = "demo-isolation";
@@ -272,6 +273,7 @@ async function insertSeedLead(
     })
     .returning({ id: submission.id });
   if (!s) throw new Error("submission insert failed");
+  await assess(tx, workspaceId, l.id, s.id);
   // Seeded guide emails were "sent" by the mock adapter; label them simulated.
   await tx.insert(delivery).values({
     workspaceId,
