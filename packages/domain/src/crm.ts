@@ -12,16 +12,16 @@ export const segments = [
 ] as const;
 export type Segment = (typeof segments)[number];
 export const transitions: Record<PipelineStage, PipelineStage[]> = {
-  new: ["attempting_contact", "contacted", "nurture", "disqualified"],
+  new: ["lost", "attempting_contact", "contacted", "nurture", "disqualified"],
   attempting_contact: ["contacted", "lost", "nurture", "disqualified"],
-  contacted: ["verified_qualified", "nurture", "lost", "disqualified"],
+  contacted: ["won", "verified_qualified", "nurture", "lost", "disqualified"],
   verified_qualified: ["contacted", "nurture", "lost"],
-  booked: ["attended", "no_show"],
+  booked: ["attended", "no_show", "won", "lost", "contacted"],
   attended: ["won", "lost", "nurture"],
   won: [],
   lost: ["new"],
   disqualified: ["new"],
-  nurture: ["new", "attempting_contact"],
+  nurture: ["new", "contacted", "won", "lost", "attempting_contact"],
   no_show: ["attempting_contact", "contacted", "lost"],
 };
 export const fields = DEFAULT_FORM.questions

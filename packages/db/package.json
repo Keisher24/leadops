@@ -19,6 +19,7 @@
   "dependencies": {
     "@leadops/config": "workspace:*",
     "@leadops/domain": "workspace:*",
+    "@leadops/integrations": "workspace:*",
     "better-auth": "1.7.31",
     "drizzle-orm": "0.45.4",
     "pg": "8.23.1"

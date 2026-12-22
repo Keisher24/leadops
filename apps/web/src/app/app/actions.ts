@@ -1,5 +1,5 @@
 "use server";
-import { addRows, change, queue } from "@leadops/db";
+import { addRows, change, followUp, queue, reserve } from "@leadops/db";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
@@ -43,4 +43,30 @@ export async function create(rows: unknown[], csv: boolean, preview: boolean) {
   const error = await addRows(getDb(), await staff(true), rows, csv ? "csv_import" : "manual", preview);
   if (!error && !preview) revalidatePath("/app", "layout");
   return error;
+}
+
+export async function work(id: string, version: number, zone: string, data: FormData) {
+  if (
+    !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id) ||
+    typeof zone !== "string" ||
+    !Number.isSafeInteger(version)
+  )
+    notFound();
+  const a = await staff(true);
+  const action = String(data.get("operation"));
+  const book = action === "reserve";
+  const ok = book
+    ? await reserve(getDb(), a, id, version, String(data.get("slot")), zone, data.get("agreement") === "yes")
+    : await followUp(
+        getDb(),
+        a,
+        id,
+        version,
+        action,
+        String(data.get("when") ?? ""),
+        zone,
+        String(data.get("reason") ?? ""),
+      );
+  revalidatePath("/app", "layout");
+  redirect(`/app/leads/${id}?${ok ? "saved=1" : book ? "error=slot" : "error=task"}`);
 }

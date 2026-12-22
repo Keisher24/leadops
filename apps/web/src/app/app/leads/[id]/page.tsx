@@ -6,6 +6,7 @@ import {
   followUps,
   PAIN_RATINGS,
   STAGE_LABELS,
+  salesStage,
   segments,
   transitions,
 } from "@leadops/domain";
@@ -16,6 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { authorizeRequest } from "@/lib/server/actor";
 import { getDb } from "@/lib/server/db";
 import { update } from "../../actions";
+import { WorkPanel } from "./work-panel";
 
 function facts(o: unknown) {
   return (
@@ -55,12 +57,24 @@ export default async function Page({
           {c.company} · {c.emailNormalized} {c.phoneE164}
         </p>
         <p className="mt-2 text-muted-foreground">
-          {STAGE_LABELS[l.stage]} · {r.owner ?? "Unassigned"} · Human follow-up{" "}
+          {STAGE_LABELS[salesStage(l.stage)]} · {r.owner ?? "Unassigned"} · Human follow-up{" "}
           {c.suppressed ? "suppressed" : r.permission ? "permitted" : "blocked"} · {r.campaign}
         </p>
+        <a
+          href="#lead-actions"
+          className="mt-3 inline-block font-medium text-primary underline underline-offset-4 md:hidden"
+        >
+          Jump to lead actions
+        </a>
       </header>
       {q.error ? (
-        <p role="alert">Change rejected. Refresh and check the current stage and reason.</p>
+        <p role="alert">
+          {q.error === "slot"
+            ? "Booking unavailable. Check permission and choose a fresh time below."
+            : q.error === "task"
+              ? "Follow-up not saved. Check permission and use a future, unambiguous local time."
+              : "Change rejected. Refresh and check the current stage and reason."}
+        </p>
       ) : q.saved ? (
         <p role="status">Change saved</p>
       ) : null}
@@ -166,7 +180,8 @@ export default async function Page({
             ))}
           </section>
         </div>
-        <div className="space-y-5">
+        <div id="lead-actions" className="scroll-mt-20 space-y-5">
+          <WorkPanel actor={d.actor} row={r} />
           {can(d.actor.role, "leads.write") && (
             <section>
               <h2>Update lead</h2>
@@ -191,9 +206,18 @@ export default async function Page({
                       </optgroup>
                     )}
                     <optgroup label="Pipeline">
-                      {transitions[l.stage].map((t) => (
+                      {(l.stage === "booked" && r.appointment && +r.appointment.startsAt > Date.now()
+                        ? []
+                        : transitions[l.stage].filter(
+                            (t) => !["verified_qualified", "disqualified", "attended", "nurture"].includes(t),
+                          )
+                      ).map((t) => (
                         <option key={t} value={`stage|${t}`}>
-                          Move to {STAGE_LABELS[t]}
+                          {t === "no_show"
+                            ? "Record no-show"
+                            : t === "new"
+                              ? "Reopen lead"
+                              : `Move to ${STAGE_LABELS[t]}`}
                         </option>
                       ))}
                     </optgroup>

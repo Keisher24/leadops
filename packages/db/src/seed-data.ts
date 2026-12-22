@@ -127,8 +127,8 @@ const STAGES: Array<[PipelineStage, number]> = [
   ["new", 40],
   ["attempting_contact", 15],
   ["contacted", 12],
-  ["verified_qualified", 8],
-  ["booked", 7],
+  // A booked lead must have a matching reservation.
+  ["verified_qualified", 15],
   ["attended", 4],
   ["won", 3],
   ["lost", 3],

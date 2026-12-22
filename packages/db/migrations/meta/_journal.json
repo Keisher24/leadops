@@ -43,6 +43,13 @@
       "when": 1797882815241,
       "tag": "0005_enrichment",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797904676228,
+      "tag": "0006_booking",
+      "breakpoints": true
     }
   ]
 }

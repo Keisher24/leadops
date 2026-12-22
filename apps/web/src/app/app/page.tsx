@@ -1,5 +1,13 @@
 import { getQueueStats, getWorkerStatus, getWorkspaceOverview, listRecentSubmissions } from "@leadops/db";
-import { can, PIPELINE_STAGES, permissionsFor, ROLE_LABELS, STAGE_LABELS } from "@leadops/domain";
+import {
+  can,
+  PIPELINE_STAGES,
+  permissionsFor,
+  ROLE_LABELS,
+  SALES_STAGES,
+  STAGE_LABELS,
+  salesStage,
+} from "@leadops/domain";
 import type { Metadata } from "next";
 import { ScrollRegion } from "@/components/scroll-region";
 import { Badge } from "@/components/ui/badge";
@@ -39,7 +47,13 @@ export default async function OverviewPage() {
   ]);
   if (!overview) return null;
 
-  const stageRows = PIPELINE_STAGES.map((stage) => ({ stage, count: overview.leadsByStage[stage] ?? 0 }));
+  const stageRows = SALES_STAGES.map((stage) => ({
+    stage,
+    count: PIPELINE_STAGES.filter((raw) => salesStage(raw) === stage).reduce(
+      (total, raw) => total + (overview.leadsByStage[raw] ?? 0),
+      0,
+    ),
+  }));
   const maxStage = Math.max(1, ...stageRows.map((r) => r.count));
   const stats = [
     { label: "Total leads", value: overview.totalLeads, hint: "All stages" },

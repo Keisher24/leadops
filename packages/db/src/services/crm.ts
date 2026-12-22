@@ -9,6 +9,7 @@ import {
   intakeSchema,
   model,
   PAIN_RATINGS,
+  PIPELINE_STAGES,
   type PipelineStage,
   policyDefinitionSchema,
   prompt,
@@ -16,6 +17,7 @@ import {
   RUBRIC_REVISION,
   revision,
   type Segment,
+  salesStage,
   segments,
   textAnswers,
   transitions,
@@ -26,6 +28,7 @@ import { recordAudit } from "../repositories/audit";
 import { enqueueJob, replayDeadJob } from "../repositories/outbox";
 import {
   activity,
+  booking,
   campaign,
   contact,
   lead,
@@ -36,7 +39,7 @@ import {
   user,
 } from "../schema";
 
-type Staff = { workspaceId: string; userId: string; role: Role };
+export type Staff = { workspaceId: string; userId: string; role: Role };
 const scope = (ws: string, id: string) => and(eq(lead.workspaceId, ws), eq(lead.id, id));
 export async function assess(db: Executor, ws: string, id: string, sub?: string) {
   const [r] = await db
@@ -130,7 +133,7 @@ export async function backfill(db: Database) {
     }
   }
 }
-const permission = sql<boolean>`coalesce((select action='grant' from consent_event ce where ce.contact_id=${contact.id} and ce.workspace_id=${lead.workspaceId} and purpose='human_follow_up' order by occurred_at desc,id desc limit 1),false) and not ${contact.suppressed} and not ${contact.identityConflict}`;
+export const permission = sql<boolean>`coalesce((select action='grant' from consent_event ce where ce.contact_id=${contact.id} and ce.workspace_id=${lead.workspaceId} and purpose='human_follow_up' order by occurred_at desc,id desc limit 1),false) and not ${contact.suppressed} and not ${contact.identityConflict}`;
 const segment = sql<Segment>`case when ${contact.identityConflict} then 'review' else coalesce(${lead.overrideSegment},${lead.assessment}->>'segment','review') end`;
 export async function queue(db: Database, a: Staff, view = "", search = "", page = 0, stage = "") {
   if (!can(a.role, "leads.read")) throw Error("Forbidden");
@@ -139,7 +142,8 @@ export async function queue(db: Database, a: Staff, view = "", search = "", page
     review: sql`${segment}='review'`,
     nurture: sql`(${segment} in ('budget_limited','qualified_later') or ${lead.stage}='nurture')`,
     uncontacted: sql`${lead.stage}='new'`,
-    due: sql`${lead.nextActionAt}<=now()`,
+    due: sql`${lead.nextActionAt}<=now() and ${permission}`,
+    scheduled: sql`${lead.nextActionAt} is not null and ${permission}`,
     booked: sql`${lead.stage}='booked'`,
     mine: sql`${lead.assignedUserId}=${a.userId}`,
   };
@@ -150,7 +154,9 @@ export async function queue(db: Database, a: Staff, view = "", search = "", page
       owner: user.name,
       permission,
       segment,
-      last: sql<string>`(select max(occurred_at)::text from activity where lead_id=${lead.id} and workspace_id=${lead.workspaceId})`,
+      nextNote: sql<
+        string | null
+      >`(select note from activity where lead_id=${lead.id} and workspace_id=${lead.workspaceId} and details->>'due' is not null order by occurred_at desc limit 1)`,
     })
     .from(lead)
     .innerJoin(contact, eq(lead.contactId, contact.id))
@@ -159,19 +165,20 @@ export async function queue(db: Database, a: Staff, view = "", search = "", page
       and(
         eq(lead.workspaceId, a.workspaceId),
         Object.hasOwn(filters, view) ? filters[view] : undefined,
-        stage ? sql`${lead.stage}::text=${stage}` : undefined,
+        stage
+          ? sql`${lead.stage}::text = any(${sql.param(PIPELINE_STAGES.filter((s) => salesStage(s) === stage))}::text[])`
+          : undefined,
         search
           ? sql`strpos(lower(concat_ws(' ',${contact.fullName},${contact.company},${contact.emailNormalized})),lower(${search.slice(0, 120)}))>0`
           : undefined,
       ),
     )
     .orderBy(
-      sql`case when ${lead.stage} in ('lost','won','disqualified','booked','attended') then 6 when ${segment}='qualified_now' and ${permission} then 0 when ${segment}='qualified_now' then 1 when ${segment}='review' then 2 when ${segment}='qualified_later' then 3 when ${segment}='budget_limited' then 4 else 5 end`,
-      sql`${lead.assessment}->>'policy'`,
-      sql`${lead.assessment}->>'rubricRevision'`,
-      sql`(${lead.assessment}->>'score')::int desc nulls last`,
-      asc(lead.nextActionAt),
-      lead.createdAt,
+      ...(view === "hot"
+        ? [sql`(${lead.assessment}->>'score')::int desc nulls last`, asc(lead.createdAt)]
+        : []),
+      ...(view === "due" ? [asc(lead.nextActionAt)] : []),
+      desc(lead.createdAt),
       lead.id,
     )
     .limit(21)
@@ -205,9 +212,15 @@ export async function detail(db: Database, a: Staff, id: string) {
     .from(membership)
     .innerJoin(user, eq(user.id, membership.userId))
     .where(and(eq(membership.workspaceId, a.workspaceId), eq(membership.role, "setter")));
-  return { ...row, history, claims, team };
+  const [appointment] = await db
+    .select()
+    .from(booking)
+    .where(and(eq(booking.workspaceId, a.workspaceId), eq(booking.leadId, id)))
+    .orderBy(desc(booking.leadVersion))
+    .limit(1);
+  return { ...row, history, claims, team, appointment };
 }
-async function log(
+export async function log(
   db: Executor,
   a: Staff,
   leadId: string,
@@ -258,6 +271,16 @@ export async function change(
       patch.enrichment = { ...state, status: "pending", attempt: 0, error: undefined };
     } else if (kind === "stage") {
       if (!transitions[l.stage].includes(value as PipelineStage)) return false;
+      if (["lost", "won", "disqualified"].includes(value)) patch.nextActionAt = null;
+      if (l.stage === "booked") {
+        const [current] = await tx
+          .select({ start: booking.startsAt })
+          .from(booking)
+          .where(and(eq(booking.workspaceId, a.workspaceId), eq(booking.leadId, id)))
+          .orderBy(desc(booking.leadVersion))
+          .limit(1);
+        if (current && +current.start > Date.now()) return false;
+      }
       patch.stage = value as PipelineStage;
       details.from = l.stage;
       details.to = value;
@@ -307,6 +330,7 @@ export async function change(
       details.from = l.verified[key] ?? null;
       details.to = v;
     } else if (kind === "suppress") {
+      patch.nextActionAt = null;
       await tx
         .update(contact)
         .set({ suppressed: true })

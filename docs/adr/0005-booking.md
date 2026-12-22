@@ -1,0 +1,9 @@
+# 0005 · Manual follow-up and simulated appointments
+
+One lead has one open task, represented by its indexed next action time and current assignee. Scheduling on an unassigned record claims it. Completing a task, recording an outcome without a callback, suppression, booking and terminal transitions clear the time. Activity preserves the actor, reason and changes. Multiple independent tasks per lead would need their own table. The queue filters out contacts without current permission.
+
+The prospect's IANA zone determines callback wall time. Reject skipped or ambiguous minutes. Calendar availability uses the existing weekday simulator, a seven-day window and 30-minute slots. Store UTC and the agreed zone. Require authenticated write permission, current human follow-up consent, no suppression or identity conflict, verified qualified stage and explicit assent. A lead version protects edits. The workspace, lead and expected version identify a reservation retry. A changed slot cannot reuse that version.
+
+The in-memory adapter runs locally inside the transaction. Its confirmation is provisional until PostgreSQL commits the unique workspace/start reservation, booked stage, history, audit and outbox job together. Equal starts prevent overlaps only while durations and alignment are fixed. The worker rechecks permission and stage under lock and records one simulated receipt or withholds it. No live transport exists. An external provider would need a separate pending state, reconciliation for uncertain outcomes and network calls outside locks.
+
+Apply migration 0006 before deploying web and worker. For rollback stop booking writes and drain confirmation jobs first. Retain the additive table, history and booked stages while reverting binaries. Back up before any schema removal. Existing demo stages without a reservation are explicitly labelled in detail. Fresh seeds require booking through the simulator.
