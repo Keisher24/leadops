@@ -58,7 +58,7 @@ function RateRow({ label, detail, rate }: { label: string; detail: string; rate:
         {rate.of === null ? "Not measured" : `${n(rate.count)} of ${n(rate.of)}`}
       </td>
       <td className="w-16 py-2.5 text-right font-semibold tabular-nums">
-        {percent === null ? "N/A" : `${percent.toFixed(percent < 10 ? 1 : 0)}%`}
+        {percent === null ? "N/A" : `${percent.toFixed(percent > 0 && percent < 10 ? 1 : 0)}%`}
       </td>
     </tr>
   );
@@ -249,7 +249,7 @@ export default async function Page({ searchParams }: PageProps<"/app/dashboard">
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2.5 text-sm [&_dd]:text-right [&_dd]:font-medium [&_dd]:tabular-nums">
+            <dl className="grid grid-cols-[1fr_auto] gap-y-2.5 [&_dd]:pl-4 text-sm [&_dd]:text-right [&_dd]:font-medium [&_dd]:tabular-nums">
               <dt>First contact, median</dt>
               <dd>{duration(cohort.firstContact.p50Seconds)}</dd>
               <dt>First contact, 90th percentile</dt>

@@ -40,9 +40,10 @@ test("manual add, override and CSV preview", async ({ page }) => {
   await page
     .getByLabel("CSV data")
     .fill(`full_name,email,company\nCSV Example,b${n}@example.test,"Demo, Inc"`);
-  await page.getByText("Preview CSV").click();
-  await page.getByText("Import 1 leads").click();
-  await expect(page.getByText(/Saved 1/)).toBeVisible();
+  await page.getByRole("button", { name: "Match columns" }).click();
+  await page.getByRole("button", { name: "Check file" }).click();
+  await page.getByRole("button", { name: "Import 1 lead" }).click();
+  await expect(page.getByText("1 lead added.")).toBeVisible({ timeout: 15_000 });
   await page.goto("/app/leads");
   await page.getByLabel("Search leads").fill(`crm${n}@example.test`);
   await page.getByRole("button", { name: "Search" }).click();

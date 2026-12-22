@@ -18,6 +18,8 @@ env:
   TEST_DATABASE_URL: postgres://leadops:leadops@localhost:5432/leadops_test
   BETTER_AUTH_SECRET: ci-only-secret-not-used-anywhere-else-0123456789
   RECEIPT_SIGNING_SECRET: ci-only-receipt-secret-not-used-elsewhere-0123456789
+  META_APP_SECRET: ci-only-meta-app-secret-0123456789
+  META_VERIFY_TOKEN: ci-only-meta-verify-token-0123456789
   APP_URL: http://localhost:3000
   DEMO_MODE: "true"
   LIVE_INTEGRATIONS_ENABLED: "false"
