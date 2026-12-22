@@ -4,6 +4,7 @@ import {
   markDeliveryAccepted,
   markDeliveryProblem,
   recordAudit,
+  simulateConfirmation,
 } from "@leadops/db";
 import { getLeadMagnet, type JobPayload, type JobType } from "@leadops/domain";
 import { RECEIPT_TTL_MS, type ReceiptSigner } from "@leadops/domain/server";
@@ -51,6 +52,11 @@ export interface HandlerDeps {
 export function createHandlers(deps: HandlerDeps): HandlerRegistry {
   const extractor = deps.extractor ?? new MockExtractor({ recordCalls: false });
   return {
+    "booking.confirm": async ({ bookingId }, ctx) => {
+      if (!ctx.workspaceId || !(await simulateConfirmation(ctx.db, ctx.workspaceId, bookingId)))
+        return { kind: "permanent", error: "booking_not_found" };
+      return { kind: "success" };
+    },
     "lead.enrich": (payload, ctx) => enrich(payload, ctx, extractor),
     "system.ping": async (payload, ctx) => {
       await recordAudit(ctx.db, {

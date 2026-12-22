@@ -2,7 +2,7 @@
 
 A portfolio project that turns an ad click into a traceable, qualified sales opportunity. The initial demo needs no real ads, API credentials, phone calls or paid infrastructure.
 
-**Status: M1–M3 merged. M4 written evidence available on the feature branch.** You can run the public campaign funnel locally:
+**Status: M1–M4 merged. M5 follow-up and simulated booking on the feature branch.** You can run the public campaign funnel locally:
 
 - A landing page with a labelled demo video slot and transcript.
 - A multi-step questionnaire with UTM attribution.
@@ -11,7 +11,7 @@ A portfolio project that turns an ad click into a traceable, qualified sales opp
 - Guide delivery through the background worker using a mock mail adapter.
 - A staff overview showing each submission's delivery state, with a Resend action.
 
-Underneath that: role-based staff sign-in, a seeded synthetic workspace, database invariants, a transactional outbox and CI. Booking and voice modules are planned. No deployment or benchmarks exist. See [STATUS.md](STATUS.md).
+Underneath that: role-based staff sign-in, a seeded synthetic workspace, database invariants, a transactional outbox and CI. Voice modules remain planned. No deployment or benchmarks exist. See [STATUS.md](STATUS.md).
 
 ## Try the CRM
 
@@ -25,6 +25,16 @@ Lee Demo,lee-m3@example.test,Sample Studio,active,improve_conversion,2000_4999,n
 ```
 
 Imported leads have no follow-up consent. No email jobs are queued. See [verification and limits](docs/results/M3.md).
+
+## Try setter follow-up and booking (M5)
+
+On an existing checkout run `pnpm install`, `pnpm db:migrate` and `pnpm dev` with PostgreSQL running. No new secrets are needed.
+
+1. Sign in as setter or owner. Open Alex Demo in Leads, or submit a new funnel lead with human follow-up permission.
+2. Log **no answer**, add a future local time and note, then save. Check **Scheduled** and, once due, **Follow-up due**. One task per lead follows its current owner. Queue times are UTC.
+3. Log **answered** and leave the date empty to close the callback. In **Update lead**, move the contacted lead to **Verified qualified** with a reason.
+4. Choose an available time, confirm the fictional prospect agreed to the time and zone, and book. Refresh to see **Confirmation simulated** once the worker runs. The simulator offers 30-minute meetings on weekdays from 9 am to 5 pm New York time. No external mail, invitations or calls are sent.
+5. On a separate lead, use **Mark do not contact** to suppress outreach. Suppression also blocks pending confirmations.
 
 ## Try written evidence (M4)
 

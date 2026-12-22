@@ -512,3 +512,28 @@ export const auditEvent = pgTable(
   },
   (t) => [index("audit_ws_time_idx").on(t.workspaceId, t.occurredAt.desc())],
 );
+
+export const booking = pgTable(
+  "booking",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    leadId: uuid("lead_id").notNull(),
+    leadVersion: integer("lead_version").notNull(),
+    providerId: text("provider_id").notNull().unique(),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    timeZone: text("time_zone").notNull(),
+    confirmation: text("confirmation")
+      .$type<"queued" | "simulated" | "withheld">()
+      .notNull()
+      .default("queued"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.workspaceId, t.leadId], foreignColumns: [lead.workspaceId, lead.id] }).onDelete(
+      "cascade",
+    ),
+    unique("booking_slot").on(t.workspaceId, t.startsAt),
+    unique("booking_request").on(t.workspaceId, t.leadId, t.leadVersion),
+  ],
+);

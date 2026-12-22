@@ -8,5 +8,6 @@ export * from "./repositories/workspace";
 export * as schema from "./schema";
 export * from "./seed";
 export * from "./seed-data";
+export * from "./services/booking";
 export * from "./services/crm";
 export * from "./services/funnel";

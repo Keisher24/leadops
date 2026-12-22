@@ -10,6 +10,7 @@ export const JOB_QUEUES = ["system", "ai", "email", "imports"] as const;
 export type JobQueue = (typeof JOB_QUEUES)[number];
 
 export const jobPayloadSchemas = {
+  "booking.confirm": z.object({ bookingId: z.uuid() }).strict(),
   "lead.enrich": z.object({ leadId: z.uuid(), submissionId: z.uuid() }).strict(),
   /** Liveness probe for the job pipeline; no side effects. */
   "system.ping": z.object({ requestedBy: z.string().max(64).optional() }).strict(),
@@ -21,6 +22,7 @@ export type JobType = keyof typeof jobPayloadSchemas;
 export type JobPayload<T extends JobType> = z.infer<(typeof jobPayloadSchemas)[T]>;
 
 export const JOB_TYPE_QUEUE: Record<JobType, JobQueue> = {
+  "booking.confirm": "email",
   "lead.enrich": "ai",
   "system.ping": "system",
   "guide.deliver": "email",

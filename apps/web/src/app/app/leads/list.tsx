@@ -14,6 +14,7 @@ const views = {
   nurture: "Nurture",
   mine: "Mine",
   uncontacted: "Uncontacted",
+  scheduled: "Scheduled",
   due: "Follow-up due",
   booked: "Booked",
 };
@@ -140,7 +141,13 @@ export function List({
                   </td>
                   <td>
                     {c.suppressed ? "Suppressed" : permission ? "Permitted" : "No permission"}
-                    <small>{last?.slice(0, 10)}</small>
+                    {permission && l.nextActionAt ? (
+                      <small>
+                        Due {new Date(l.nextActionAt).toISOString().slice(0, 16).replace("T", " ")} UTC
+                      </small>
+                    ) : (
+                      <small>{last?.slice(0, 10)}</small>
+                    )}
                   </td>
                   <td className="font-semibold tabular-nums">
                     <span className="lg:hidden">Score </span>

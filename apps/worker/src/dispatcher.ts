@@ -142,7 +142,11 @@ export class Dispatcher {
         result = {
           kind: "retryable",
           error:
-            job.type === "lead.enrich" ? "enrichment_unavailable" : `handler threw: ${errorMessage(error)}`,
+            job.type === "lead.enrich"
+              ? "enrichment_unavailable"
+              : job.type === "booking.confirm"
+                ? "confirmation_unavailable"
+                : `handler threw: ${errorMessage(error)}`,
         };
       }
     }

@@ -1,0 +1,98 @@
+import { eq } from "drizzle-orm";
+import { afterAll, beforeEach, expect, it } from "vitest";
+import { activity, booking, lead, membership, outboxJob } from "../schema";
+import { DEMO_WORKSPACE_SLUG, seedDemoData } from "../seed";
+import { createTestDb, truncateAll } from "../testing";
+import { available, followUp, reserve, simulateConfirmation } from "./booking";
+import { change, detail, queue, type Staff } from "./crm";
+
+const { db, close } = createTestDb();
+afterAll(close);
+let a: Staff, other: Staff, alex: string, sam: string, slot: string;
+const zone = "America/New_York";
+beforeEach(async () => {
+  await truncateAll(db);
+  const { workspaces } = await seedDemoData(db, {
+    password: "integration-test-password",
+    leadCount: 6,
+    isolationLeadCount: 4,
+  });
+  const team = await db.select().from(membership);
+  const setter = team.find((m) => m.workspaceId === workspaces[DEMO_WORKSPACE_SLUG] && m.role === "setter");
+  const outsider = team.find((m) => m.workspaceId !== workspaces[DEMO_WORKSPACE_SLUG] && m.role === "owner");
+  if (!setter || !outsider) throw Error("team missing");
+  a = setter;
+  other = outsider;
+  const rows = await queue(db, a);
+  alex = rows.find((r) => r.c.fullName === "Alex Demo")?.l.id ?? "";
+  sam = rows.find((r) => r.c.fullName === "Sam Demo")?.l.id ?? "";
+  slot = (await available(db, a, zone))[2]?.slotId ?? "";
+});
+async function qualify(id: string) {
+  expect(await change(db, a, id, 1, "stage", "contacted", "Reached")).toBe(true);
+  expect(await change(db, a, id, 2, "stage", "verified_qualified", "Verified")).toBe(true);
+}
+it("scopes tasks, rejects stale edits and removes opted-out contacts from work", async () => {
+  const run = (who: Staff, v: number, action: string, when = "2099-02-01T10:00") =>
+    followUp(db, who, alex, v, action, when, zone, "Callback");
+  expect(await run(other, 1, "schedule")).toBe(false);
+  expect(await run({ ...a, role: "reviewer" }, 1, "schedule")).toBe(false);
+  expect(await run(a, 1, "schedule", "2001-01-01T12:00")).toBe(false);
+  expect(await run(a, 1, "no_answer")).toBe(true);
+  expect(await run(a, 1, "answered", "")).toBe(false);
+  const task = (await queue(db, a, "scheduled"))[0]?.l;
+  expect(task?.stage).toBe("attempting_contact");
+  expect(task?.nextActionAt?.toISOString()).toBe("2099-02-01T15:00:00.000Z");
+  expect(await queue(db, a, "due")).toHaveLength(0);
+  await db
+    .update(lead)
+    .set({ nextActionAt: new Date(0) })
+    .where(eq(lead.id, alex));
+  expect(await queue(db, a, "due")).toHaveLength(1);
+  expect(await run(a, 2, "complete", "")).toBe(true);
+  expect(await run(a, 3, "schedule")).toBe(true);
+  expect(await change(db, a, alex, 4, "suppress", "", "Stopped")).toBe(true);
+  expect(await run(a, 5, "schedule")).toBe(false);
+  expect((await detail(db, a, alex))?.l.nextActionAt).toBeNull();
+});
+it("requires consent, agreement, correct zone, valid slot, scope and stage", async () => {
+  expect(await reserve(db, a, alex, 1, slot, zone, true)).toBe(false);
+  await qualify(alex);
+  for (const actor of [other, { ...a, role: "reviewer" as const }])
+    expect(await reserve(db, actor, alex, 3, slot, zone, true)).toBe(false);
+  expect(await reserve(db, a, alex, 3, slot, "UTC", true)).toBe(false);
+  expect(await reserve(db, a, alex, 3, slot, zone, false)).toBe(false);
+  expect(await reserve(db, a, alex, 3, "invalid", zone, true)).toBe(false);
+  await change(db, a, alex, 3, "suppress", "", "Opt out");
+  expect(await reserve(db, a, alex, 4, slot, zone, true)).toBe(false);
+  expect(await db.select().from(booking)).toHaveLength(0);
+});
+it("commits one slot, one stage and one confirmation under contention and replay", async () => {
+  await Promise.all([qualify(alex), qualify(sam)]);
+  const book = (id: string) => reserve(db, a, id, 3, slot, zone, true);
+  const result = await Promise.all([book(alex), book(sam)]);
+  expect(result.filter(Boolean)).toHaveLength(1);
+  const [b] = await db.select().from(booking);
+  if (!b) throw Error("booking missing");
+  expect(await Promise.all(Array.from({ length: 10 }, () => book(b.leadId)))).toEqual(Array(10).fill(true));
+  expect(await reserve(db, a, b.leadId, 3, "different", zone, true)).toBe(false);
+  expect((await available(db, a, zone)).some((s) => s.slotId === slot)).toBe(false);
+  expect((await available(db, other, zone)).some((s) => s.slotId === slot)).toBe(true);
+  expect(await db.select().from(outboxJob).where(eq(outboxJob.type, "booking.confirm"))).toHaveLength(1);
+  expect(await simulateConfirmation(db, other.workspaceId, b.id)).toBe(false);
+  await Promise.all([1, 2].map(() => simulateConfirmation(db, a.workspaceId, b.id)));
+  expect(await db.select().from(activity).where(eq(activity.type, "confirmation.simulated"))).toHaveLength(1);
+  const row = await detail(db, a, b.leadId);
+  expect(row?.l.stage).toBe("booked");
+  expect(await change(db, a, b.leadId, 4, "stage", "no_show", "Too early")).toBe(false);
+  expect(row?.appointment?.confirmation).toBe("simulated");
+});
+it("withholds queued confirmation after suppression", async () => {
+  await qualify(alex);
+  expect(await reserve(db, a, alex, 3, slot, zone, true)).toBe(true);
+  await change(db, a, alex, 4, "suppress", "", "Stop");
+  const b = (await detail(db, a, alex))?.appointment;
+  if (!b) throw Error("booking missing");
+  await simulateConfirmation(db, a.workspaceId, b.id);
+  expect((await detail(db, a, alex))?.appointment?.confirmation).toBe("withheld");
+});

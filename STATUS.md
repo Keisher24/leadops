@@ -1,6 +1,6 @@
 # Implementation status
 
-As of 2026-12-21, M2 merged through [PR #2](https://github.com/Keisher24/leadops/pull/2) at ceeea73. M3 merged at ac36f71 and main CI passed in run 50884684146. M4 is on `feat/m4-enrichment` for owner review.
+As of 2026-12-21, M2 merged through [PR #2](https://github.com/Keisher24/leadops/pull/2) at ceeea73. M3 merged at ac36f71 and main CI passed in run 50884684146. M4 merged at c59fd80 and main CI passed in run 50898068087. M5 is on `feat/m5-booking`.
 
 | Milestone | State | Evidence |
 |---|---|---|
@@ -8,8 +8,8 @@ As of 2026-12-21, M2 merged through [PR #2](https://github.com/Keisher24/leadops
 | M1 — repository foundation | Merged (`87fbc8c`) | [PR #1](https://github.com/Keisher24/leadops/pull/1); [docs/results/M1.md](docs/results/M1.md); [ADR 0001](docs/adr/0001-foundation-stack.md) |
 | M2 — public funnel and durable ingestion | Merged (ceeea73) | Branch `feat/m2-funnel-capture`, [PR #2](https://github.com/Keisher24/leadops/pull/2); [docs/results/M2.md](docs/results/M2.md); [ADR 0002](docs/adr/0002-funnel-ingestion-and-receipts.md) |
 | M3 — CRM and manual qualification | [PR #3](https://github.com/Keisher24/leadops/pull/3) merged (ac36f71) | [M3 checks](docs/results/M3.md) · [ADR](docs/adr/0003-crm.md) |
-| M4 — AI extraction, ranking and evaluations | [PR #4](https://github.com/Keisher24/leadops/pull/4) open for review | [Results](docs/results/M4.md) · [ADR](docs/adr/0004-enrichment.md) |
-| M5 — communications and booking | Not started | — |
+| M4 — AI extraction, ranking and evaluations | [PR #4](https://github.com/Keisher24/leadops/pull/4) merged (c59fd80) | [Results](docs/results/M4.md) · [ADR](docs/adr/0004-enrichment.md) |
+| M5 — communications and booking | [Feature PR](https://github.com/Keisher24/leadops/pulls?q=head%3Afeat%2Fm5-booking) for review | [Results](docs/results/M5.md) · [ADR](docs/adr/0005-booking.md) |
 | M6 — Meta integration fixtures, analytics and core scale verification | Not started | — |
 | M7 — optional voice setter simulator and adapter | Deferred until core OS verified | — |
 | M8 — optional voice receptionist simulator and adapter | Deferred until core OS verified | — |
@@ -113,9 +113,13 @@ One integration run failed intermittently (`dead-letters jobs with an invalid pa
 
 Ranked queue, stage view, manual and CSV intake, evidence, overrides, assignment, suppression and history implemented. Local checks passed (116 unit, 68 integration, 35 browser). See M3 checks for limits. No blocking asset dependencies for the demo.
 
-## M4 and next task
+## M4
 
-Written answers now queue scoped mock extraction with evidence checks, retries, owner recovery and rules fallback. Local checks passed (117 unit, 72 database, 36 browser). The 150 synthetic cases include 50 held-out examples. Mock-assisted precision for qualified-now was 8/9, below target. Keep decisions with staff. Independent labels and real provider evaluation remain pending. Rubric-v2 adds partial credit, per-criterion maxima and staff ratings for obstacle and impact. Its local checks passed (119 unit, 73 database, build and both evals). After M4 review, M5 covers manual follow-up and simulated booking.
+Written answers now queue scoped mock extraction with evidence checks, retries, owner recovery and rules fallback. Local checks passed (117 unit, 72 database, 36 browser). The 150 synthetic cases include 50 held-out examples. Mock-assisted precision for qualified-now was 8/9, below target. Keep decisions with staff. Independent labels and real provider evaluation remain pending. Rubric-v2 adds partial credit, per-criterion maxima and staff ratings for obstacle and impact. Its local checks passed (119 unit, 73 database, build and both evals).
+
+## M5 and next task
+
+Setter tasks and outcomes, consent gates, simulated reservations, conflict protection and worker confirmations passed 121 unit, 77 integration and 38 browser checks locally. No implementation blockers. One open task per lead, fixed weekday slots, no real delivery or provider sync. Review the M5 PR before M6 analytics, Meta fixtures and core scale checks.
 
 ## Blockers / owner inputs pending
 
@@ -129,4 +133,4 @@ Final offer, target ICP, logo/colors, VSL (captioned), lead magnet PDF, qualific
 4. Set `RECEIPT_SIGNING_SECRET` in `.env`.
 5. Run `pnpm dev`.
 
-Try the funnel at http://localhost:3000/f/agency-guide?utm_source=demo&utm_medium=paid_social&utm_campaign=agency_guide. Compare this file against `git log` and the PR checks before starting M5.
+Try the funnel at http://localhost:3000/f/agency-guide?utm_source=demo&utm_medium=paid_social&utm_campaign=agency_guide. Compare this file against `git log` and the PR checks before starting M6.
