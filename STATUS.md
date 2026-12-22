@@ -9,7 +9,7 @@ As of 2026-12-21, M2 merged through [PR #2](https://github.com/Keisher24/leadops
 | M2 — public funnel and durable ingestion | Merged (ceeea73) | Branch `feat/m2-funnel-capture`, [PR #2](https://github.com/Keisher24/leadops/pull/2); [docs/results/M2.md](docs/results/M2.md); [ADR 0002](docs/adr/0002-funnel-ingestion-and-receipts.md) |
 | M3 — CRM and manual qualification | [PR #3](https://github.com/Keisher24/leadops/pull/3) merged (ac36f71) | [M3 checks](docs/results/M3.md) · [ADR](docs/adr/0003-crm.md) |
 | M4 — AI extraction, ranking and evaluations | [PR #4](https://github.com/Keisher24/leadops/pull/4) merged (c59fd80) | [Results](docs/results/M4.md) · [ADR](docs/adr/0004-enrichment.md) |
-| M5 — communications and booking | [Feature PR](https://github.com/Keisher24/leadops/pulls?q=head%3Afeat%2Fm5-booking) for review | [Results](docs/results/M5.md) · [ADR](docs/adr/0005-booking.md) |
+| M5 — communications and booking | [PR #5](https://github.com/Keisher24/leadops/pull/5) for review | [Results](docs/results/M5.md) · [ADR](docs/adr/0005-booking.md) |
 | M6 — Meta integration fixtures, analytics and core scale verification | Not started | — |
 | M7 — optional voice setter simulator and adapter | Deferred until core OS verified | — |
 | M8 — optional voice receptionist simulator and adapter | Deferred until core OS verified | — |
