@@ -140,7 +140,8 @@ export const MAX_QUEUE_PAGE = 499;
 const COUNT_LIMIT = 1000;
 function queueFilter(a: Staff, view: string, search: string, stage: string) {
   const filters: Record<string, ReturnType<typeof sql>> = {
-    hot: sql`${segment}='qualified_now'`,
+    // Same meaning as `segment`, written so the partial index lead_hot_idx applies.
+    hot: sql`not ${contact.identityConflict} and coalesce(${lead.overrideSegment},${lead.assessment}->>'segment','review')='qualified_now'`,
     review: sql`${segment}='review'`,
     nurture: sql`(${segment} in ('budget_limited','qualified_later') or ${lead.stage}='nurture')`,
     uncontacted: sql`${lead.stage}='new'`,
@@ -176,6 +177,25 @@ export async function queueTotal(db: Database, a: Staff, view = "", search = "",
 }
 export async function queue(db: Database, a: Staff, view = "", search = "", page = 0, stage = "") {
   if (!can(a.role, "leads.read")) throw Error("Forbidden");
+  // NULLS LAST matches how the indexes are declared; a plain DESC cannot use them.
+  const order = [
+    ...(view === "hot"
+      ? [sql`(${lead.assessment}->>'score')::int desc nulls last`, asc(lead.createdAt)]
+      : []),
+    ...(view === "due" ? [asc(lead.nextActionAt)] : []),
+    ...(view === "hot" ? [] : [sql`${lead.createdAt} desc nulls last`]),
+    lead.id,
+  ];
+  // Choose the page first, so per-lead subqueries run for its rows and not for skipped ones.
+  const picked = db
+    .select({ id: lead.id })
+    .from(lead)
+    .innerJoin(contact, eq(lead.contactId, contact.id))
+    .where(queueFilter(a, view, search, stage))
+    .orderBy(...order)
+    .limit(21)
+    .offset(Math.min(Math.max(page, 0), MAX_QUEUE_PAGE) * 20)
+    .as("picked");
   return db
     .select({
       l: lead,
@@ -188,19 +208,10 @@ export async function queue(db: Database, a: Staff, view = "", search = "", page
       >`(select note from activity where lead_id=${lead.id} and workspace_id=${lead.workspaceId} and details->>'due' is not null order by occurred_at desc limit 1)`,
     })
     .from(lead)
+    .innerJoin(picked, eq(picked.id, lead.id))
     .innerJoin(contact, eq(lead.contactId, contact.id))
     .leftJoin(user, eq(user.id, lead.assignedUserId))
-    .where(queueFilter(a, view, search, stage))
-    .orderBy(
-      ...(view === "hot"
-        ? [sql`(${lead.assessment}->>'score')::int desc nulls last`, asc(lead.createdAt)]
-        : []),
-      ...(view === "due" ? [asc(lead.nextActionAt)] : []),
-      desc(lead.createdAt),
-      lead.id,
-    )
-    .limit(21)
-    .offset(Math.min(Math.max(page, 0), MAX_QUEUE_PAGE) * 20);
+    .orderBy(...order);
 }
 export async function detail(db: Database, a: Staff, id: string) {
   if (!can(a.role, "leads.read") || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) return;
