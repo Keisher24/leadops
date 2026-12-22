@@ -3,7 +3,7 @@ import { loadWorkerEnv, redactEnv } from "@leadops/config";
 import { createDb, removeHeartbeat, upsertHeartbeat } from "@leadops/db";
 import { JOB_QUEUES } from "@leadops/domain";
 import { createReceiptSigner } from "@leadops/domain/server";
-import { MockMailAdapter } from "@leadops/integrations";
+import { MetaGraphLeadSource, MockMailAdapter } from "@leadops/integrations";
 import { Dispatcher } from "./dispatcher";
 import { createHandlers } from "./handlers";
 import { createLogger } from "./logger";
@@ -24,6 +24,13 @@ if (!env.WORKFLOWS_ENABLED) log.warn("WORKFLOWS_ENABLED=false: kill switch activ
 // MAIL_PROVIDER only accepts "mock" until a live adapter ships behind
 // LIVE_INTEGRATIONS_ENABLED, so no real email can leave this process.
 const handlers = createHandlers({
+  ...(env.META_PROVIDER === "graph" &&
+    env.META_ACCESS_TOKEN && {
+      leadSource: new MetaGraphLeadSource({
+        accessToken: env.META_ACCESS_TOKEN,
+        version: env.META_GRAPH_VERSION,
+      }),
+    }),
   mail: new MockMailAdapter(),
   receiptSigner: createReceiptSigner(env.RECEIPT_SIGNING_SECRET),
   appUrl: env.APP_URL,

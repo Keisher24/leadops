@@ -1,15 +1,19 @@
 import {
   type Database,
+  failMetaEvent,
+  ingestMetaLead,
   loadDeliveryForSend,
+  loadMetaEvent,
   markDeliveryAccepted,
   markDeliveryProblem,
+  processImportChunk,
   recordAudit,
   simulateConfirmation,
 } from "@leadops/db";
 import { getLeadMagnet, type JobPayload, type JobType } from "@leadops/domain";
 import { RECEIPT_TTL_MS, type ReceiptSigner } from "@leadops/domain/server";
-import type { MailAdapter } from "@leadops/integrations";
-import { type Extractor, MockExtractor } from "@leadops/integrations";
+import type { LeadSource, MailAdapter } from "@leadops/integrations";
+import { type Extractor, MockExtractor, MockMetaLeadSource } from "@leadops/integrations";
 import { enrich } from "./enrich";
 
 export interface JobContext {
@@ -41,6 +45,8 @@ export type HandlerRegistry = { [T in JobType]: JobHandler<T> };
 
 export interface HandlerDeps {
   extractor?: Extractor;
+  /** Defaults to synthetic fixtures. */
+  leadSource?: LeadSource;
   mail: MailAdapter;
   receiptSigner: ReceiptSigner;
   /** Public base URL used to build the scoped guide download link. */
@@ -51,7 +57,53 @@ export interface HandlerDeps {
 
 export function createHandlers(deps: HandlerDeps): HandlerRegistry {
   const extractor = deps.extractor ?? new MockExtractor({ recordCalls: false });
+  const leadSource = deps.leadSource ?? new MockMetaLeadSource();
   return {
+    "import.process": async ({ importId }, ctx) => {
+      if (!ctx.workspaceId || !(await processImportChunk(ctx.db, ctx.workspaceId, importId)))
+        return { kind: "permanent", error: "import_not_found" };
+      return { kind: "success" };
+    },
+    /** Fetches outside any transaction, then records the lead and settles the event together. */
+    "meta.ingest": async ({ eventId }, ctx) => {
+      const { workspaceId, db } = ctx;
+      const event = workspaceId ? await loadMetaEvent(db, workspaceId, eventId) : null;
+      if (!workspaceId || !event) return { kind: "permanent", error: "event_not_found" };
+      if (event.state === "processed") return { kind: "success" };
+      const outcome = await leadSource.fetchLead(
+        {
+          workspaceId,
+          action: "meta.ingest",
+          idempotencyKey: `meta:${event.externalId}`,
+          timeoutMs: 10_000,
+          correlationId: ctx.correlationId,
+        },
+        { leadId: event.externalId },
+      );
+      if (outcome.kind !== "success") {
+        // Reading a lead has no side effect, so an uncertain outcome is safe to retry.
+        const retry = outcome.kind !== "permanent";
+        if (!retry || ctx.attempt >= ctx.maxAttempts)
+          await failMetaEvent(db, workspaceId, eventId, outcome.code);
+        return retry
+          ? {
+              kind: "retryable",
+              error: outcome.code,
+              ...(outcome.kind === "retryable" &&
+                outcome.retryAfterMs !== undefined && { retryAfterMs: outcome.retryAfterMs }),
+            }
+          : { kind: "permanent", error: outcome.code };
+      }
+      const result = await ingestMetaLead(db, {
+        workspaceId,
+        eventId,
+        fetched: outcome.value,
+        correlationId: ctx.correlationId,
+      });
+      if (result.ok) return { kind: "success" };
+      await failMetaEvent(db, workspaceId, eventId, result.error);
+      return { kind: "permanent", error: result.error };
+    },
     "booking.confirm": async ({ bookingId }, ctx) => {
       if (!ctx.workspaceId || !(await simulateConfirmation(ctx.db, ctx.workspaceId, bookingId)))
         return { kind: "permanent", error: "booking_not_found" };

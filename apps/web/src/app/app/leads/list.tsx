@@ -27,7 +27,7 @@ export function List({
   pipeline: boolean;
   write: boolean;
 }) {
-  const [rows, set] = useState(initial),
+  const [{ rows, total, more }, set] = useState(initial),
     [page, go] = useState(0),
     [query, search] = useState(""),
     [filter, select] = useState(pipeline ? "attempting_contact" : "all");
@@ -79,6 +79,10 @@ export function List({
           Search
         </Button>
       </form>
+      <p className="-mb-3 text-sm text-muted-foreground tabular-nums" role="status">
+        {total.toLocaleString("en-US")}
+        {more ? "+" : ""} {total === 1 ? "lead" : "leads"}
+      </p>
       <div aria-live="polite" aria-busy={busy} className="rounded-xl border text-sm [overflow-wrap:anywhere]">
         {!rows.length ? (
           <p className="p-8 text-center">No leads here. Try another view or clear your search.</p>
@@ -167,7 +171,11 @@ export function List({
           Previous
         </Button>
         Page {page + 1}
-        <Button variant="outline" disabled={rows.length <= 20 || busy} onClick={() => load(filter, page + 1)}>
+        <Button
+          variant="outline"
+          disabled={rows.length <= 20 || page >= 499 || busy}
+          onClick={() => load(filter, page + 1)}
+        >
           Next
         </Button>
       </div>

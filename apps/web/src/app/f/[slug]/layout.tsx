@@ -51,7 +51,9 @@ export default async function FunnelLayout({ children, params }: LayoutProps<"/f
           </div>
           <p className="md:text-right">
             Built with LeadOps
-            <span className="block text-xs">No tracking pixels or third-party analytics on this page.</span>
+            <span className="block text-xs">
+              No tracking pixels or third-party analytics. We only count total visits.
+            </span>
           </p>
         </div>
       </footer>

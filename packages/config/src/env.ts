@@ -28,6 +28,8 @@ const baseSchema = z.object({
   MAIL_PROVIDER: providerMode.default("mock"),
   AI_PROVIDER: providerMode.default("mock"),
   CALENDAR_PROVIDER: providerMode.default("mock"),
+  /** `graph` reads real leads and also needs LIVE_INTEGRATIONS_ENABLED and META_ACCESS_TOKEN. */
+  META_PROVIDER: z.enum(["mock", "graph"]).default("mock"),
 });
 
 /** Shared by web (issues receipts) and worker (puts the guide link in the email). */
@@ -36,8 +38,13 @@ const receiptSchema = z.object({
   RECEIPT_SIGNING_SECRET: z.string().min(32, "RECEIPT_SIGNING_SECRET must be at least 32 characters"),
 });
 
+const secret = (name: string) => z.string().min(16, `${name} must be at least 16 characters`).optional();
+
 const webSchema = baseSchema.extend(receiptSchema.shape).extend({
   BETTER_AUTH_SECRET: z.string().min(32, "BETTER_AUTH_SECRET must be at least 32 characters"),
+  /** Both are required before the Meta webhook endpoint answers at all. */
+  META_APP_SECRET: secret("META_APP_SECRET"),
+  META_VERIFY_TOKEN: secret("META_VERIFY_TOKEN"),
   /** Shows synthetic demo credentials on the sign-in page. Never enable with real users. */
   DEMO_MODE: bool.default(false),
   /** A lead who resubmits within this window is not emailed the guide again. */
@@ -52,6 +59,11 @@ const webSchema = baseSchema.extend(receiptSchema.shape).extend({
 });
 
 const workerSchema = baseSchema.extend(receiptSchema.shape).extend({
+  META_ACCESS_TOKEN: secret("META_ACCESS_TOKEN"),
+  META_GRAPH_VERSION: z
+    .string()
+    .regex(/^v\d{1,3}\.\d$/)
+    .default("v27.0"),
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(64).default(4),
   WORKER_POLL_INTERVAL_MS: z.coerce.number().int().min(50).max(60_000).default(1000),
   WORKER_LEASE_MS: z.coerce.number().int().min(1000).max(3_600_000).default(60_000),
@@ -77,6 +89,7 @@ function assertProviderGuard(env: BaseEnv): void {
     MAIL_PROVIDER: env.MAIL_PROVIDER,
     AI_PROVIDER: env.AI_PROVIDER,
     CALENDAR_PROVIDER: env.CALENDAR_PROVIDER,
+    META_PROVIDER: env.META_PROVIDER,
   };
   const live = Object.entries(providers).filter(([, mode]) => mode !== "mock");
   if (live.length > 0 && !env.LIVE_INTEGRATIONS_ENABLED) {
@@ -106,10 +119,19 @@ export function loadWebEnv(source: Source = process.env): WebEnv {
 }
 
 export function loadWorkerEnv(source: Source = process.env): WorkerEnv {
-  return parse(workerSchema, source);
+  const env = parse(workerSchema, source);
+  if (env.META_PROVIDER === "graph" && !env.META_ACCESS_TOKEN)
+    throw new ConfigError(["META_PROVIDER=graph requires META_ACCESS_TOKEN"]);
+  return env;
 }
 
-const SECRET_KEYS = new Set(["BETTER_AUTH_SECRET", "RECEIPT_SIGNING_SECRET"]);
+const SECRET_KEYS = new Set([
+  "BETTER_AUTH_SECRET",
+  "RECEIPT_SIGNING_SECRET",
+  "META_APP_SECRET",
+  "META_VERIFY_TOKEN",
+  "META_ACCESS_TOKEN",
+]);
 
 /** Safe-to-log configuration summary: secrets removed, DB credentials masked. */
 export function redactEnv(env: Record<string, unknown>): Record<string, unknown> {

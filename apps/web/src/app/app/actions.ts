@@ -1,5 +1,5 @@
 "use server";
-import { addRows, change, followUp, queue, reserve } from "@leadops/db";
+import { addRows, change, followUp, MAX_QUEUE_PAGE, queue, queueTotal, reserve } from "@leadops/db";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
@@ -18,10 +18,15 @@ export async function find(view: string, q: string, page: number, stage: string)
     ![view, q, stage].every((x) => typeof x === "string" && x.length <= 120) ||
     !Number.isInteger(page) ||
     page < 0 ||
-    page > 100000
+    page > MAX_QUEUE_PAGE
   )
     notFound();
-  return queue(getDb(), await staff(), view, q, page, stage);
+  const a = await staff();
+  const [rows, count] = await Promise.all([
+    queue(getDb(), a, view, q, page, stage),
+    queueTotal(getDb(), a, view, q, stage),
+  ]);
+  return { rows, ...count };
 }
 export async function update(id: string, version: number, data: FormData) {
   if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) notFound();
@@ -38,10 +43,9 @@ export async function update(id: string, version: number, data: FormData) {
   revalidatePath("/app", "layout");
   redirect(`/app/leads/${id}${ok ? "?saved=1" : "?error=1"}`);
 }
-export async function create(rows: unknown[], csv: boolean, preview: boolean) {
-  if (!Array.isArray(rows) || (!csv && rows.length !== 1)) notFound();
-  const error = await addRows(getDb(), await staff(true), rows, csv ? "csv_import" : "manual", preview);
-  if (!error && !preview) revalidatePath("/app", "layout");
+export async function create(row: Record<string, string>) {
+  const error = await addRows(getDb(), await staff(true), [row], "manual");
+  if (!error) revalidatePath("/app", "layout");
   return error;
 }
 
