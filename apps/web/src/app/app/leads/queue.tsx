@@ -8,7 +8,7 @@ export async function Leads({ pipeline = false }: { pipeline?: boolean }) {
   if (!d.ok) notFound();
   return (
     <List
-      initial={await find("", "", 0, pipeline ? "new" : "")}
+      initial={await find("", "", 0, pipeline ? "attempting_contact" : "")}
       pipeline={pipeline}
       write={can(d.actor.role, "leads.write")}
     />

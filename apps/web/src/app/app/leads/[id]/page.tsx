@@ -6,6 +6,7 @@ import {
   followUps,
   PAIN_RATINGS,
   STAGE_LABELS,
+  salesStage,
   segments,
   transitions,
 } from "@leadops/domain";
@@ -56,7 +57,7 @@ export default async function Page({
           {c.company} · {c.emailNormalized} {c.phoneE164}
         </p>
         <p className="mt-2 text-muted-foreground">
-          {STAGE_LABELS[l.stage]} · {r.owner ?? "Unassigned"} · Human follow-up{" "}
+          {STAGE_LABELS[salesStage(l.stage)]} · {r.owner ?? "Unassigned"} · Human follow-up{" "}
           {c.suppressed ? "suppressed" : r.permission ? "permitted" : "blocked"} · {r.campaign}
         </p>
         <a
@@ -207,10 +208,16 @@ export default async function Page({
                     <optgroup label="Pipeline">
                       {(l.stage === "booked" && r.appointment && +r.appointment.startsAt > Date.now()
                         ? []
-                        : transitions[l.stage]
+                        : transitions[l.stage].filter(
+                            (t) => !["verified_qualified", "disqualified", "attended", "nurture"].includes(t),
+                          )
                       ).map((t) => (
                         <option key={t} value={`stage|${t}`}>
-                          Move to {STAGE_LABELS[t]}
+                          {t === "no_show"
+                            ? "Record no-show"
+                            : t === "new"
+                              ? "Reopen lead"
+                              : `Move to ${STAGE_LABELS[t]}`}
                         </option>
                       ))}
                     </optgroup>

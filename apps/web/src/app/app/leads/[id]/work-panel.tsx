@@ -1,5 +1,5 @@
 import { allowsTask, available, type detail, outcomes, type Staff } from "@leadops/db";
-import { can } from "@leadops/domain";
+import { can, canBook } from "@leadops/domain";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getDb } from "@/lib/server/db";
@@ -29,7 +29,8 @@ export async function WorkPanel({
   const zone = c.timeZone;
   const write = can(actor.role, "leads.write");
   const select = "mt-1 w-full rounded-lg border border-muted-foreground bg-background p-2";
-  if (l.stage === "booked") {
+  const finishedMeeting = l.stage === "booked" && b && +b.startsAt <= Date.now();
+  if (l.stage === "booked" && !finishedMeeting) {
     return (
       <section>
         <h2>Discovery meeting</h2>
@@ -55,7 +56,7 @@ export async function WorkPanel({
       </section>
     );
   }
-  if (!allowsTask(l.stage)) return null;
+  if (!allowsTask(l.stage) && !finishedMeeting) return null;
   if (!row.permission || !zone)
     return (
       <section>
@@ -72,10 +73,10 @@ export async function WorkPanel({
       </section>
     );
   const submit = work.bind(null, l.id, l.version, zone);
-  const slots = write && l.stage === "verified_qualified" ? await available(getDb(), actor, zone) : [];
+  const slots = write && canBook(l.stage) ? await available(getDb(), actor, zone) : [];
   return (
     <>
-      {write && l.stage === "verified_qualified" && (
+      {write && canBook(l.stage) && (
         <section>
           <h2>Book discovery meeting</h2>
           <p className="mb-3 text-muted-foreground">Simulated calendar · 30 min · {zone}</p>
@@ -103,7 +104,7 @@ export async function WorkPanel({
                   name="agreement"
                   value="yes"
                 />
-                The prospect agreed to this time and time zone.
+                I verified the fit and the prospect agreed to this time and time zone.
               </label>
               <Button type="submit">Book simulated meeting</Button>
             </form>
@@ -122,7 +123,7 @@ export async function WorkPanel({
             <label>
               Task or call outcome
               <select name="operation" className={select}>
-                <option value="schedule">{l.nextActionAt ? "Reschedule task" : "Schedule task"}</option>
+                <option value="schedule">{l.nextActionAt ? "Change follow-up date" : "Set follow-up"}</option>
                 {l.nextActionAt && <option value="complete">Complete task</option>}
                 {outcomes.map((o) => (
                   <option value={o} key={o}>

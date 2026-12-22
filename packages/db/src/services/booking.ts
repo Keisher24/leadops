@@ -1,11 +1,11 @@
-import { can, type PipelineStage } from "@leadops/domain";
+import { can, canBook, type PipelineStage } from "@leadops/domain";
 import {
   isValidTimeZone,
   MockCalendarAdapter,
   timeZoneOffsetMinutes,
   zonedWallTimeToUtc,
 } from "@leadops/integrations";
-import { and, eq, gte, lt } from "drizzle-orm";
+import { and, desc, eq, gte, lt } from "drizzle-orm";
 import type { Database, Executor } from "../client";
 import { recordAudit } from "../repositories/audit";
 import { enqueueJob } from "../repositories/outbox";
@@ -103,11 +103,20 @@ export async function followUp(
       !row ||
       row.l.version !== version ||
       !row.allowed ||
-      !allowsTask(row.l.stage) ||
+      (!allowsTask(row.l.stage) && row.l.stage !== "booked") ||
       row.c.timeZone !== zone
     )
       return false;
     const { l } = row;
+    if (l.stage === "booked") {
+      const [meeting] = await tx
+        .select()
+        .from(booking)
+        .where(and(eq(booking.workspaceId, a.workspaceId), eq(booking.leadId, id)))
+        .orderBy(desc(booking.leadVersion))
+        .limit(1);
+      if (!meeting || +meeting.startsAt > Date.now() || action !== "schedule") return false;
+    }
     const due = when ? localMinute(when, zone) : null;
     if (when && (!due || +due <= Date.now())) return false;
     if (action === "schedule") {
@@ -120,6 +129,8 @@ export async function followUp(
       if (action === "answered") stage = "contacted";
       else if (["no_answer", "voicemail", "failed"].includes(action)) stage = "attempting_contact";
     }
+    if (due && (canBook(stage) || stage === "new" || stage === "booked")) stage = "nurture";
+    if (!due && stage === "nurture") stage = "contacted";
     await tx
       .update(lead)
       .set({ stage, version: version + 1, nextActionAt: due, assignedUserId: l.assignedUserId ?? a.userId })
@@ -159,7 +170,7 @@ export async function reserve(
         );
       return !!prior && prior.timeZone === zone && slotId === `mock_slot_${prior.startsAt.toISOString()}`;
     }
-    if (row.l.stage !== "verified_qualified") return false;
+    if (!canBook(row.l.stage)) return false;
     // Pure in-process simulator only. PostgreSQL arbitrates reservations across instances.
     const ctx = context(workspaceId, `${id}:${version}`);
     const result = await new MockCalendarAdapter().reserveOrBook(ctx, { slotId, leadId: id, timeZone: zone });

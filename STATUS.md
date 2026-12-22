@@ -134,3 +134,5 @@ Final offer, target ICP, logo/colors, VSL (captioned), lead magnet PDF, qualific
 5. Run `pnpm dev`.
 
 Try the funnel at http://localhost:3000/f/agency-guide?utm_source=demo&utm_medium=paid_social&utm_campaign=agency_guide. Compare this file against `git log` and the PR checks before starting M6.
+
+M5 workflow revision on PR #5: Leads sorts by arrival or Hot score. Pipeline starts with staff action and shows six outcomes. Past meetings support dated follow-up or closure. Existing stage history is retained.

@@ -1,5 +1,5 @@
 "use client";
-import { fields, PIPELINE_STAGES, type PipelineStage, STAGE_LABELS } from "@leadops/domain";
+import { fields, type PipelineStage, SALES_STAGES, STAGE_LABELS, salesStage } from "@leadops/domain";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -10,13 +10,11 @@ import { find } from "../actions";
 const views = {
   all: "All leads",
   hot: "Hot",
-  review: "Review",
-  nurture: "Nurture",
-  mine: "Mine",
-  uncontacted: "Uncontacted",
-  scheduled: "Scheduled",
+  review: "Needs review",
+
+  mine: "My leads",
+
   due: "Follow-up due",
-  booked: "Booked",
 };
 const label = (id: string, v?: string) =>
   fields.find((f) => f.id === id)?.options.find((o) => o.value === v)?.label ?? "Unknown";
@@ -32,7 +30,7 @@ export function List({
   const [rows, set] = useState(initial),
     [page, go] = useState(0),
     [query, search] = useState(""),
-    [filter, select] = useState(pipeline ? "new" : "all");
+    [filter, select] = useState(pipeline ? "attempting_contact" : "all");
   const [busy, start] = useTransition();
   function load(next: string, n = 0, q = query) {
     start(async () => {
@@ -56,7 +54,7 @@ export function List({
         )}
       </div>
       <div className="flex flex-wrap gap-1 border-b pb-3">
-        {(pipeline ? PIPELINE_STAGES : Object.keys(views)).map((k) => (
+        {(pipeline ? SALES_STAGES : Object.keys(views)).map((k) => (
           <Button
             key={k}
             disabled={busy}
@@ -103,7 +101,7 @@ export function List({
               </tr>
             </thead>
             <tbody className="block divide-y lg:table-row-group">
-              {rows.slice(0, 20).map(({ l, c, owner, segment, permission, last }) => (
+              {rows.slice(0, 20).map(({ l, c, owner, segment, permission, nextNote }) => (
                 <tr
                   key={l.id}
                   className="grid grid-cols-2 gap-3 p-4 hover:bg-muted/30 lg:table-row [&_td]:lg:p-4 [&_small]:block [&_small]:mt-1 [&_small]:text-muted-foreground"
@@ -113,11 +111,15 @@ export function List({
                       {c.fullName}
                     </Link>
                     <small>
+                      Arrived {new Date(l.createdAt).toISOString().slice(0, 16).replace("T", " ")} UTC ·{" "}
+                      {Math.max(0, Math.floor((Date.now() - Number(new Date(l.createdAt))) / 86400000))} days
+                      ago
+                      <br />
                       {c.company} · {l.source.replaceAll("_", " ")}
                     </small>
                   </td>
                   <td>
-                    {STAGE_LABELS[l.stage]}
+                    {STAGE_LABELS[salesStage(l.stage)]}
                     <small>{owner ?? "Unassigned"}</small>
                   </td>
                   <td>
@@ -143,10 +145,11 @@ export function List({
                     {c.suppressed ? "Suppressed" : permission ? "Permitted" : "No permission"}
                     {permission && l.nextActionAt ? (
                       <small>
-                        Due {new Date(l.nextActionAt).toISOString().slice(0, 16).replace("T", " ")} UTC
+                        Due {new Date(l.nextActionAt).toISOString().slice(0, 16).replace("T", " ")} UTC ·{" "}
+                        {nextNote}
                       </small>
                     ) : (
-                      <small>{last?.slice(0, 10)}</small>
+                      <small>No follow-up planned</small>
                     )}
                   </td>
                   <td className="font-semibold tabular-nums">

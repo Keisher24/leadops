@@ -18,7 +18,8 @@ it("scopes and orders the queue, protects history and commits imports atomically
   const other = team.find((m) => m.workspaceId === w[ISOLATION_WORKSPACE_SLUG]);
   if (!a || !other) throw Error("Missing team");
   const first = await queue(db, a);
-  const top = first[0];
+  expect(first.map((r) => +r.l.createdAt)).toEqual(first.map((r) => +r.l.createdAt).sort((a, b) => b - a));
+  const top = (await queue(db, a, "hot", "Alex Demo"))[0];
   if (!top) throw Error("Missing leads");
   expect(top.segment).toBe("qualified_now");
   expect(top.permission).toBe(true);

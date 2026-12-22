@@ -39,7 +39,7 @@ test("setter books only with agreement and sees a worker receipt", async ({ page
   await openLead(page);
   await change(page, "stage|contacted");
   await expect(page.locator("header").filter({ hasText: "Contacted" })).toBeVisible();
-  await change(page, "stage|verified_qualified");
+  await expect(page.getByRole("option", { name: "Move to Verified qualified" })).toHaveCount(0);
   const slot = page.getByLabel("Available times");
   await slot.selectOption({ index: 3 });
   const book = page.getByRole("button", { name: "Book simulated meeting" });

@@ -9,6 +9,7 @@ import {
   intakeSchema,
   model,
   PAIN_RATINGS,
+  PIPELINE_STAGES,
   type PipelineStage,
   policyDefinitionSchema,
   prompt,
@@ -16,6 +17,7 @@ import {
   RUBRIC_REVISION,
   revision,
   type Segment,
+  salesStage,
   segments,
   textAnswers,
   transitions,
@@ -152,7 +154,9 @@ export async function queue(db: Database, a: Staff, view = "", search = "", page
       owner: user.name,
       permission,
       segment,
-      last: sql<string>`(select max(occurred_at)::text from activity where lead_id=${lead.id} and workspace_id=${lead.workspaceId})`,
+      nextNote: sql<
+        string | null
+      >`(select note from activity where lead_id=${lead.id} and workspace_id=${lead.workspaceId} and details->>'due' is not null order by occurred_at desc limit 1)`,
     })
     .from(lead)
     .innerJoin(contact, eq(lead.contactId, contact.id))
@@ -161,19 +165,20 @@ export async function queue(db: Database, a: Staff, view = "", search = "", page
       and(
         eq(lead.workspaceId, a.workspaceId),
         Object.hasOwn(filters, view) ? filters[view] : undefined,
-        stage ? sql`${lead.stage}::text=${stage}` : undefined,
+        stage
+          ? sql`${lead.stage}::text = any(${sql.param(PIPELINE_STAGES.filter((s) => salesStage(s) === stage))}::text[])`
+          : undefined,
         search
           ? sql`strpos(lower(concat_ws(' ',${contact.fullName},${contact.company},${contact.emailNormalized})),lower(${search.slice(0, 120)}))>0`
           : undefined,
       ),
     )
     .orderBy(
-      sql`case when ${lead.stage} in ('lost','won','disqualified','booked','attended') then 6 when ${segment}='qualified_now' and ${permission} then 0 when ${segment}='qualified_now' then 1 when ${segment}='review' then 2 when ${segment}='qualified_later' then 3 when ${segment}='budget_limited' then 4 else 5 end`,
-      sql`${lead.assessment}->>'policy'`,
-      sql`${lead.assessment}->>'rubricRevision'`,
-      sql`(${lead.assessment}->>'score')::int desc nulls last`,
-      asc(lead.nextActionAt),
-      lead.createdAt,
+      ...(view === "hot"
+        ? [sql`(${lead.assessment}->>'score')::int desc nulls last`, asc(lead.createdAt)]
+        : []),
+      ...(view === "due" ? [asc(lead.nextActionAt)] : []),
+      desc(lead.createdAt),
       lead.id,
     )
     .limit(21)

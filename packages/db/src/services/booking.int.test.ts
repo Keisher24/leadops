@@ -96,3 +96,17 @@ it("withholds queued confirmation after suppression", async () => {
   await simulateConfirmation(db, a.workspaceId, b.id);
   expect((await detail(db, a, alex))?.appointment?.confirmation).toBe("withheld");
 });
+
+it("keeps new arrivals out of pipeline and carries the closing-call callback into Follow-up", async () => {
+  expect(await queue(db, a, "", "Alex Demo", 0, "contacted")).toHaveLength(0);
+  expect(await change(db, a, alex, 1, "stage", "contacted", "Spoke with prospect")).toBe(true);
+  expect(await reserve(db, a, alex, 2, slot, zone, true)).toBe(true);
+  await db
+    .update(booking)
+    .set({ startsAt: new Date(Date.now() - 3600000) })
+    .where(eq(booking.leadId, alex));
+  expect(await followUp(db, a, alex, 3, "schedule", "2099-03-15T10:00", zone, "Revisit budget")).toBe(true);
+  const rows = await queue(db, a, "", "Alex Demo", 0, "nurture");
+  expect(rows[0]?.nextNote).toBe("Revisit budget");
+  expect(rows[0]?.l.nextActionAt).toBeInstanceOf(Date);
+});
