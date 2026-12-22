@@ -1,5 +1,6 @@
 import { cpus, totalmem } from "node:os";
 import { createDb } from "@leadops/db";
+import { sql } from "drizzle-orm";
 
 export const BASE = process.env.LOAD_BASE_URL ?? "http://localhost:3100";
 export const PASSWORD = "leadops-demo-password";
@@ -99,3 +100,11 @@ export const postSubmission = (body: unknown) =>
     },
     body: JSON.stringify(body),
   });
+
+/** Stops a scenario that starts its own worker when another one would take part of its jobs. */
+export async function requireNoOtherWorker(db: ReturnType<typeof loadDb>["db"]) {
+  const found = await db.execute(
+    sql`select 1 from pg_stat_activity where datname = current_database() and application_name = 'leadops-worker'`,
+  );
+  if (found.rowCount) throw new Error("Another worker is connected to this database. Stop it first.");
+}

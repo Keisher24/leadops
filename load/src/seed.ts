@@ -22,7 +22,7 @@ for (const [slug, count] of [
       select c.workspace_id, c.slug || '-load-' || g, 'Load campaign ' || g, 'published', c.form_version_id, c.policy_version_id
       from campaign c join workspace w on w.id = c.workspace_id cross join generate_series(1, 3) g where w.slug = ${slug}`);
     await tx.execute(sql`create temp table t on commit drop as
-      select row_number() over (order by l.id) - 1 as k, l.*, s.answers, s.form_version_id, s.attribution
+      select row_number() over (order by l.id) - 1 as k, l.workspace_id, l.source, l.stage, l.assigned_user_id, l.enrichment, l.assessment, s.answers, s.form_version_id, s.attribution
       from lead l join submission s on s.lead_id = l.id join workspace w on w.id = l.workspace_id where w.slug = ${slug}`);
     await tx.execute(sql`create temp table camps on commit drop as
       select row_number() over (order by c.id) - 1 as k, c.id from campaign c join workspace w on w.id = c.workspace_id where w.slug = ${slug}`);
@@ -41,9 +41,9 @@ for (const [slug, count] of [
     await tx.execute(sql`insert into consent_event (workspace_id, contact_id, purpose, action, copy_version, origin, occurred_at)
       select workspace_id, contact_id, 'human_follow_up', 'grant', 'demo-consent-v1', 'web_form', at from g where i % 10 < 7`);
     await tx.execute(sql`insert into activity (workspace_id, lead_id, type, actor_type, details, occurred_at)
-      select workspace_id, lead_id, 'lead.submitted', 'prospect', '{"source":"web_form"}', at from g
-      union all select workspace_id, lead_id, 'no_answer', 'user', '{"from":"new","to":"attempting_contact"}', at + random() * interval '2 days' from g where stage <> 'new'
-      union all select workspace_id, lead_id, 'answered', 'user', '{"to":"contacted"}', at + interval '3 days' from g where stage not in ('new','attempting_contact')`);
+      select workspace_id, lead_id, 'lead.submitted', 'prospect'::actor_type, '{"source":"web_form"}'::jsonb, at from g
+      union all select workspace_id, lead_id, 'no_answer', 'user'::actor_type, '{"from":"new","to":"attempting_contact"}'::jsonb, at + random() * interval '2 days' from g where stage <> 'new'
+      union all select workspace_id, lead_id, 'answered', 'user'::actor_type, '{"to":"contacted"}'::jsonb, at + interval '3 days' from g where stage not in ('new','attempting_contact')`);
   });
 }
 await db.execute(sql`delete from outbox_job`);

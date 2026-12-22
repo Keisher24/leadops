@@ -4,10 +4,19 @@
  */
 import { execFileSync, fork } from "node:child_process";
 import { sql } from "drizzle-orm";
-import { arg, loadDb, openLoop, postSubmission, report, sleep, submissionBody } from "./lib";
+import {
+  arg,
+  loadDb,
+  openLoop,
+  postSubmission,
+  report,
+  requireNoOtherWorker,
+  sleep,
+  submissionBody,
+} from "./lib";
 
-const { db, pool, close } = loadDb();
-pool.on("error", () => {}); // idle connections drop during the restart
+const { db, close } = loadDb();
+await requireNoOtherWorker(db);
 const data = process.env.LOAD_PGDATA ?? "";
 if (!data.startsWith("/tmp/")) throw new Error("LOAD_PGDATA must be a disposable cluster under /tmp");
 const seconds = arg("seconds", 120);
