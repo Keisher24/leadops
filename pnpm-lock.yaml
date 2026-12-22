@@ -212,6 +212,9 @@ importers:
       '@leadops/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@leadops/integrations':
+        specifier: workspace:*
+        version: link:../../packages/integrations
       '@next/env':
         specifier: 16.5.3
         version: 16.5.3
@@ -295,6 +298,27 @@ importers:
         specifier: 4.23.16
         version: 4.23.16
 
+  load:
+    dependencies:
+      '@leadops/db':
+        specifier: workspace:*
+        version: link:../packages/db
+      '@leadops/domain':
+        specifier: workspace:*
+        version: link:../packages/domain
+      '@leadops/integrations':
+        specifier: workspace:*
+        version: link:../packages/integrations
+      '@leadops/worker':
+        specifier: workspace:*
+        version: link:../apps/worker
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(kysely@0.29.10)(pg@8.23.1)
+      tsx:
+        specifier: 4.23.16
+        version: 4.23.16
+
   packages/config:
     dependencies:
       zod:
@@ -343,6 +367,9 @@ importers:
 
   packages/integrations:
     dependencies:
+      '@leadops/domain':
+        specifier: workspace:*
+        version: link:../domain
       zod:
         specifier: 4.6.7
         version: 4.6.7

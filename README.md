@@ -2,7 +2,7 @@
 
 A portfolio project that turns an ad click into a traceable, qualified sales opportunity. The initial demo needs no real ads, API credentials, phone calls or paid infrastructure.
 
-**Status: M1–M4 merged. M5 follow-up and simulated booking on the feature branch.** You can run the public campaign funnel locally:
+**Status: M1–M5 merged. M6 analytics, native Meta lead fixtures, background import and load checks are on the feature branch.** You can run the public campaign funnel locally:
 
 - A landing page with a labelled demo video slot and transcript.
 - A multi-step questionnaire with UTM attribution.
@@ -11,13 +11,13 @@ A portfolio project that turns an ad click into a traceable, qualified sales opp
 - Guide delivery through the background worker using a mock mail adapter.
 - A staff overview showing each submission's delivery state, with a Resend action.
 
-Underneath that: role-based staff sign-in, a seeded synthetic workspace, database invariants, a transactional outbox and CI. Voice modules remain planned. No deployment or benchmarks exist. See [STATUS.md](STATUS.md).
+Underneath that: role-based staff sign-in, a seeded synthetic workspace, database invariants, a transactional outbox and CI. Voice modules remain planned. Nothing is deployed. [Load results](docs/results/M6.md) come from one laptop. See [STATUS.md](STATUS.md).
 
 ## Try the CRM
 
 Run `pnpm db:migrate` before starting an existing installation. Sign in as the demo owner, open [/app/leads](http://localhost:3000/app/leads), choose Hot and open a name. Compare the rule breakdown with submitted answers. Pick an action, enter a reason and save. Check History and the matching stage in [/app/pipeline](http://localhost:3000/app/pipeline).
 
-At [/app/import](http://localhost:3000/app/import), add one lead or preview up to 100 rows before saving. Try this synthetic CSV once.
+At [/app/import](http://localhost:3000/app/import), add one lead or match and check a CSV before saving. Try this synthetic CSV once.
 
 ```csv
 full_name,email,company,operating_status,primary_goal,business_budget,buy_timeline,decision_authority
@@ -25,6 +25,16 @@ Lee Demo,lee-m3@example.test,Sample Studio,active,improve_conversion,2000_4999,n
 ```
 
 Imported leads have no follow-up consent. No email jobs are queued. See [verification and limits](docs/results/M3.md).
+
+## Try the dashboard, import and Meta fixtures (M6)
+
+On an existing checkout run `pnpm install` and `pnpm db:migrate`. Run `pnpm db:reset` instead if you want the demo Meta form and visit counts; it erases local data. Restart `pnpm dev`.
+
+1. Open [/app/dashboard](http://localhost:3000/app/dashboard) as any role. Filter by date, campaign or assignee. Rates show their counts, and N/A means there is nothing to divide by.
+2. At [/app/import](http://localhost:3000/app/import), choose a CSV of up to 10,000 rows. Match its columns, check the problems, then import in the background. Owners can also export leads there.
+3. For a simulated Meta lead, set `META_APP_SECRET` and `META_VERIFY_TOKEN` in `.env` to any random values and restart. Run `pnpm meta:fixture`, then search Leads for the address it prints. `pnpm meta:fixture 900003123` sends an unrecognized budget, which goes to review. Send the same id twice and no second lead appears.
+
+Problems show under **Needs attention**. The [runbook](docs/RUNBOOK.md) covers each one.
 
 ## Try setter follow-up and booking (M5)
 
@@ -93,11 +103,13 @@ Email is never really sent: the mock mail adapter records a simulated send and t
 | `pnpm test:integration` | Integration tests against real Postgres (`TEST_DATABASE_URL`, wiped each run) |
 | `pnpm build` then `pnpm test:e2e` | Production build, then Playwright + axe accessibility checks (needs the seeded database) |
 | `pnpm db:reset` | Drop, migrate and re-seed the local database (refuses non-local hosts) |
+| `pnpm meta:fixture [id]` | Sign and send one synthetic Meta lead to the local app |
+| `pnpm load:seed`, `pnpm benchmark:{crm,ingest,replay,worker,soak}` | Load checks on a disposable `*_load` database ([setup](load/README.md)) |
 | `pnpm --filter @leadops/worker enqueue:ping` | Enqueue a no-op job to check the worker pipeline |
 
 Health endpoints: `GET /healthz` (liveness) and `GET /readyz` (database and worker status, no secrets).
 
-Public funnel API (see [ADR 0002](docs/adr/0002-funnel-ingestion-and-receipts.md)):
+HTTP API (see [ADR 0002](docs/adr/0002-funnel-ingestion-and-receipts.md)):
 
 | Endpoint | Purpose |
 |---|---|
@@ -105,6 +117,12 @@ Public funnel API (see [ADR 0002](docs/adr/0002-funnel-ingestion-and-receipts.md
 | `POST /api/v1/funnels/:slug/submissions` | Idempotent submission. Returns 201 with a receipt, or 200 for a replay. Errors: 409 (key conflict or form version changed), 422 (invalid answers), 400, 403, 413, 415, 429 |
 | `GET /api/v1/receipts/:token` | Guide status for one receipt, with no personal data |
 | `GET /g/:token` | Private guide download (fallback if email fails) |
+| `POST /api/v1/funnels/:slug/visits` | Adds one to an anonymous daily visit total |
+| `GET, POST /api/v1/webhooks/meta` | Meta subscription check and signed lead notifications. 404 until configured |
+| `GET /api/v1/leads` | Staff: queue with `view`, `stage`, `q` and `page` |
+| `POST /api/v1/imports`, `GET /api/v1/imports/:id`, `POST /api/v1/imports/:id/start` | Owner or setter: check a CSV, read progress, start the import |
+| `GET /api/v1/exports/leads` | Owner: CSV of safe fields, audited |
+| `POST /api/v1/jobs/replay` | Owner: retry failed imports and Meta leads |
 | `POST /api/v1/deliveries/:id/retry` | Staff (owner or setter): resend a failed guide email |
 
 To regenerate the demo PDF: `node apps/web/scripts/generate-demo-guide.mjs`. To refresh the evidence screenshots: `SCREENSHOTS=1 pnpm test:e2e`.
@@ -118,6 +136,8 @@ packages/config/       Zod-validated environment, provider guard, kill switch
 packages/domain/       Roles, stages, form/policy schemas, answer validation, attribution, receipts, job contracts
 packages/db/           Drizzle schema, SQL migrations (incl. DB invariants), repositories, ingest service, seed
 packages/integrations/ Adapter ports, deterministic mocks, shared contract test suites
+load/                  Load and failure scenarios
+docs/RUNBOOK.md        What each alert means and how to recover
 docs/adr/              Architecture decision records
 docs/results/          Recorded verification evidence per milestone
 ```

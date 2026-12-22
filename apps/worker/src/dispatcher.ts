@@ -146,7 +146,10 @@ export class Dispatcher {
               ? "enrichment_unavailable"
               : job.type === "booking.confirm"
                 ? "confirmation_unavailable"
-                : `handler threw: ${errorMessage(error)}`,
+                : job.type === "meta.ingest" || job.type === "import.process"
+                  ? // Database errors can quote row values, so keep contact details out of the queue.
+                    "handler_error"
+                  : `handler threw: ${errorMessage(error)}`,
         };
       }
     }

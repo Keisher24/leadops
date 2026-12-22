@@ -1,0 +1,17 @@
+{
+  "name": "@leadops/load",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@leadops/db": "workspace:*",
+    "@leadops/domain": "workspace:*",
+    "@leadops/integrations": "workspace:*",
+    "@leadops/worker": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "tsx": "4.23.16"
+  }
+}

@@ -1,17 +1,20 @@
 import { randomUUID } from "node:crypto";
 import { DEFAULT_FORM, DEFAULT_LEAD_MAGNET_ID, DEFAULT_POLICY, type Role } from "@leadops/domain";
+import { META_FIXTURE_FORM, META_FIXTURE_MAP, META_FIXTURE_PAGE } from "@leadops/integrations";
 import { hashPassword } from "better-auth/crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { Database } from "./client";
 import {
   account,
   activity,
   campaign,
+  campaignVisit,
   consentEvent,
   contact,
   delivery,
   formVersion,
   lead,
+  leadSourceMapping,
   membership,
   policyVersion,
   submission,
@@ -196,6 +199,23 @@ export async function seedDemoData(db: Database, options: SeedOptions): Promise<
         });
       }
       totalLeads += adjusted.length;
+      if (wsSlug === DEMO_WORKSPACE_SLUG) {
+        await tx.insert(leadSourceMapping).values({
+          workspaceId,
+          campaignId: camp.id,
+          provider: "meta",
+          pageId: META_FIXTURE_PAGE,
+          formId: META_FIXTURE_FORM,
+          fieldMap: META_FIXTURE_MAP,
+          offersGuide: true,
+        });
+      }
+      // Synthetic visit totals, so the demo funnel has a denominator: 4-9 visits per lead.
+      await tx.execute(sql`insert into ${campaignVisit} (workspace_id, campaign_id, day, visits)
+        select ${workspaceId}, ${camp.id}, d.day, (sum(4 + d.minute % 6))::int
+        from (select (created_at at time zone 'America/New_York')::date as day,
+          extract(minute from created_at)::int as minute from lead where workspace_id = ${workspaceId}) d
+        group by d.day`);
     }
     return { created: true, workspaces, leads: totalLeads };
   });

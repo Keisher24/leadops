@@ -50,6 +50,20 @@
       "when": 1797904676228,
       "tag": "0006_booking",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797967999902,
+      "tag": "0007_core_ops",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797968714315,
+      "tag": "0008_hot_queue_index",
+      "breakpoints": true
     }
   ]
 }

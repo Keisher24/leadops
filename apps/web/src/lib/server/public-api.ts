@@ -35,6 +35,20 @@ export async function readJsonBody(request: Request, maxBytes: number): Promise<
   if (!/^application\/json\b/i.test(type)) {
     return { ok: false, response: publicError(415, "unsupported_media_type", "Send application/json.") };
   }
+  const body = await readBytes(request, maxBytes);
+  if (!body.ok) return body;
+  try {
+    return { ok: true, value: JSON.parse(body.bytes.toString("utf8")) };
+  } catch {
+    return { ok: false, response: publicError(400, "malformed_json", "Request body is not valid JSON.") };
+  }
+}
+
+/** Reads the exact request bytes under a hard cap (signatures cover bytes, not parsed JSON). */
+export async function readBytes(
+  request: Request,
+  maxBytes: number,
+): Promise<{ ok: true; bytes: Buffer } | { ok: false; response: Response }> {
   const declared = Number(request.headers.get("content-length") ?? "0");
   if (declared > maxBytes) return { ok: false, response: tooLarge(maxBytes) };
   const reader = request.body?.getReader();
@@ -52,11 +66,7 @@ export async function readJsonBody(request: Request, maxBytes: number): Promise<
     }
     chunks.push(value);
   }
-  try {
-    return { ok: true, value: JSON.parse(Buffer.concat(chunks).toString("utf8")) };
-  } catch {
-    return { ok: false, response: publicError(400, "malformed_json", "Request body is not valid JSON.") };
-  }
+  return { ok: true, bytes: Buffer.concat(chunks) };
 }
 
 function tooLarge(maxBytes: number) {

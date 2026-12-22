@@ -9,6 +9,7 @@ import {
   salesStage,
 } from "@leadops/domain";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { ScrollRegion } from "@/components/scroll-region";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -65,6 +66,12 @@ export default async function OverviewPage() {
   return (
     <>
       <div className="flex flex-col gap-1">
+        <Link
+          href="/app/dashboard"
+          className="order-last w-fit rounded-md py-1 text-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          View conversion dashboard
+        </Link>
         <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
         <p className="text-sm text-muted-foreground">
           {overview.workspace.name}
@@ -182,6 +189,7 @@ export default async function OverviewPage() {
                   <Badge variant="outline">Email: {config.MAIL_PROVIDER}</Badge>
                   <Badge variant="outline">AI: {config.AI_PROVIDER}</Badge>
                   <Badge variant="outline">Calendar: {config.CALENDAR_PROVIDER}</Badge>
+                  <Badge variant="outline">Meta: {config.META_PROVIDER}</Badge>
                 </dd>
                 <dt className="text-muted-foreground">Live providers</dt>
                 <dd>{config.LIVE_INTEGRATIONS_ENABLED ? "Enabled" : "Disabled (mock adapters only)"}</dd>

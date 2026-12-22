@@ -24,6 +24,14 @@ export function createDb(
     connectionTimeoutMillis: 5_000,
     idleTimeoutMillis: 30_000,
   });
+  // A database restart breaks idle connections, and pg reports that as an `error` event on the
+  // pool. Unhandled, it ends the process. The pool already discards the connection and opens a
+  // new one on demand; queries in flight still reject to their callers.
+  pool.on("error", (error) => {
+    console.error(
+      JSON.stringify({ level: "error", msg: "idle database connection lost", err: error.message }),
+    );
+  });
   const db = drizzle(pool, { schema, casing: "snake_case" });
   return { db, pool, close: () => pool.end() };
 }

@@ -1,5 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
+// Synthetic webhook secrets for this run only, shared by the tests and the server they start.
+process.env.META_APP_SECRET ||= "e2e-only-meta-app-secret";
+process.env.META_VERIFY_TOKEN ||= "e2e-only-meta-verify-token";
+
 /**
  * E2E runs against a production build (`pnpm build` first) and the seeded database
  * from the repository-root .env. No external services are contacted.

@@ -135,10 +135,13 @@ export async function backfill(db: Database) {
 }
 export const permission = sql<boolean>`coalesce((select action='grant' from consent_event ce where ce.contact_id=${contact.id} and ce.workspace_id=${lead.workspaceId} and purpose='human_follow_up' order by occurred_at desc,id desc limit 1),false) and not ${contact.suppressed} and not ${contact.identityConflict}`;
 const segment = sql<Segment>`case when ${contact.identityConflict} then 'review' else coalesce(${lead.overrideSegment},${lead.assessment}->>'segment','review') end`;
-export async function queue(db: Database, a: Staff, view = "", search = "", page = 0, stage = "") {
-  if (!can(a.role, "leads.read")) throw Error("Forbidden");
+/** Paging stops here so no request can scan arbitrarily deep; use views or search instead. */
+export const MAX_QUEUE_PAGE = 499;
+const COUNT_LIMIT = 1000;
+function queueFilter(a: Staff, view: string, search: string, stage: string) {
   const filters: Record<string, ReturnType<typeof sql>> = {
-    hot: sql`${segment}='qualified_now'`,
+    // Same meaning as `segment`, written so the partial index lead_hot_idx applies.
+    hot: sql`not ${contact.identityConflict} and coalesce(${lead.overrideSegment},${lead.assessment}->>'segment','review')='qualified_now'`,
     review: sql`${segment}='review'`,
     nurture: sql`(${segment} in ('budget_limited','qualified_later') or ${lead.stage}='nurture')`,
     uncontacted: sql`${lead.stage}='new'`,
@@ -147,6 +150,52 @@ export async function queue(db: Database, a: Staff, view = "", search = "", page
     booked: sql`${lead.stage}='booked'`,
     mine: sql`${lead.assignedUserId}=${a.userId}`,
   };
+  return and(
+    eq(lead.workspaceId, a.workspaceId),
+    Object.hasOwn(filters, view) ? filters[view] : undefined,
+    stage
+      ? sql`${lead.stage}::text = any(${sql.param(PIPELINE_STAGES.filter((s) => salesStage(s) === stage))}::text[])`
+      : undefined,
+    search
+      ? sql`strpos(lower(concat_ws(' ',${contact.fullName},${contact.company},${contact.emailNormalized})),lower(${search.slice(0, 120)}))>0`
+      : undefined,
+  );
+}
+/** Exact number of matches up to 1,000; `more` means there are at least that many. */
+export async function queueTotal(db: Database, a: Staff, view = "", search = "", stage = "") {
+  if (!can(a.role, "leads.read")) throw Error("Forbidden");
+  const matches = db
+    .select({ id: lead.id })
+    .from(lead)
+    .innerJoin(contact, eq(lead.contactId, contact.id))
+    .where(queueFilter(a, view, search, stage))
+    .limit(COUNT_LIMIT + 1)
+    .as("matches");
+  const [row] = await db.select({ n: sql<number>`count(*)::int` }).from(matches);
+  const n = row?.n ?? 0;
+  return { total: Math.min(n, COUNT_LIMIT), more: n > COUNT_LIMIT };
+}
+export async function queue(db: Database, a: Staff, view = "", search = "", page = 0, stage = "") {
+  if (!can(a.role, "leads.read")) throw Error("Forbidden");
+  // NULLS LAST matches how the indexes are declared; a plain DESC cannot use them.
+  const order = [
+    ...(view === "hot"
+      ? [sql`(${lead.assessment}->>'score')::int desc nulls last`, asc(lead.createdAt)]
+      : []),
+    ...(view === "due" ? [asc(lead.nextActionAt)] : []),
+    ...(view === "hot" ? [] : [sql`${lead.createdAt} desc nulls last`]),
+    lead.id,
+  ];
+  // Choose the page first, so per-lead subqueries run for its rows and not for skipped ones.
+  const picked = db
+    .select({ id: lead.id })
+    .from(lead)
+    .innerJoin(contact, eq(lead.contactId, contact.id))
+    .where(queueFilter(a, view, search, stage))
+    .orderBy(...order)
+    .limit(21)
+    .offset(Math.min(Math.max(page, 0), MAX_QUEUE_PAGE) * 20)
+    .as("picked");
   return db
     .select({
       l: lead,
@@ -159,30 +208,10 @@ export async function queue(db: Database, a: Staff, view = "", search = "", page
       >`(select note from activity where lead_id=${lead.id} and workspace_id=${lead.workspaceId} and details->>'due' is not null order by occurred_at desc limit 1)`,
     })
     .from(lead)
+    .innerJoin(picked, eq(picked.id, lead.id))
     .innerJoin(contact, eq(lead.contactId, contact.id))
     .leftJoin(user, eq(user.id, lead.assignedUserId))
-    .where(
-      and(
-        eq(lead.workspaceId, a.workspaceId),
-        Object.hasOwn(filters, view) ? filters[view] : undefined,
-        stage
-          ? sql`${lead.stage}::text = any(${sql.param(PIPELINE_STAGES.filter((s) => salesStage(s) === stage))}::text[])`
-          : undefined,
-        search
-          ? sql`strpos(lower(concat_ws(' ',${contact.fullName},${contact.company},${contact.emailNormalized})),lower(${search.slice(0, 120)}))>0`
-          : undefined,
-      ),
-    )
-    .orderBy(
-      ...(view === "hot"
-        ? [sql`(${lead.assessment}->>'score')::int desc nulls last`, asc(lead.createdAt)]
-        : []),
-      ...(view === "due" ? [asc(lead.nextActionAt)] : []),
-      desc(lead.createdAt),
-      lead.id,
-    )
-    .limit(21)
-    .offset(page * 20);
+    .orderBy(...order);
 }
 export async function detail(db: Database, a: Staff, id: string) {
   if (!can(a.role, "leads.read") || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) return;
@@ -342,6 +371,42 @@ export async function change(
     return true;
   });
 }
+/** Creates a contact, lead and submission without permission; null if the email already exists. */
+export async function addContactLead(
+  tx: Executor,
+  workspaceId: string,
+  target: { id: string; formVersionId: string },
+  answers: Record<string, string | undefined> & { email: string },
+  source: "manual" | "csv_import",
+): Promise<string | null> {
+  const [person] = await tx
+    .insert(contact)
+    .values({
+      workspaceId,
+      emailNormalized: answers.email,
+      fullName: answers.full_name ?? "",
+      company: answers.company,
+    })
+    .onConflictDoNothing({ target: [contact.workspaceId, contact.emailNormalized] })
+    .returning({ id: contact.id });
+  if (!person) return null;
+  const [created] = await tx
+    .insert(lead)
+    .values({ workspaceId, contactId: person.id, campaignId: target.id, source })
+    .returning({ id: lead.id });
+  if (!created) throw Error("Lead insert failed");
+  await tx.insert(submission).values({
+    workspaceId,
+    leadId: created.id,
+    formVersionId: target.formVersionId,
+    source,
+    answers,
+    normalized: { email: answers.email },
+    requestHash: createHash("sha256").update(JSON.stringify(answers)).digest("hex"),
+  });
+  await assess(tx, workspaceId, created.id);
+  return created.id;
+}
 export async function addRows(
   db: Database,
   a: Staff,
@@ -389,32 +454,9 @@ export async function addRows(
       for (const r of parsed) {
         if (!r.success) throw Error("Invalid row");
         const answers = r.data;
-        const [person] = await tx
-          .insert(contact)
-          .values({
-            workspaceId,
-            emailNormalized: answers.email,
-            fullName: answers.full_name,
-            company: answers.company,
-          })
-          .returning();
-        if (!person) throw Error("Contact insert failed");
-        const [l] = await tx
-          .insert(lead)
-          .values({ workspaceId, contactId: person.id, campaignId: c.id, source })
-          .returning();
-        if (!l) throw Error("Lead insert failed");
-        await tx.insert(submission).values({
-          workspaceId,
-          leadId: l.id,
-          formVersionId: c.formVersionId,
-          source,
-          answers,
-          normalized: { email: answers.email },
-          requestHash: createHash("sha256").update(JSON.stringify(answers)).digest("hex"),
-        });
-        await assess(tx, workspaceId, l.id);
-        await log(tx, a, l.id, source, "Created without follow-up permission");
+        const id = await addContactLead(tx, workspaceId, c, answers, source);
+        if (!id) throw Error("Duplicate contact");
+        await log(tx, a, id, source, "Created without follow-up permission");
       }
       return null;
     });

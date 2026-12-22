@@ -2,10 +2,13 @@ import { createHash } from "node:crypto";
 import {
   type AnswerErrors,
   type Attribution,
+  type CleanAnswers,
+  type ConsentPurpose,
   DEFAULT_LEAD_MAGNET_ID,
   type DeliveryStatus,
   type FormDefinition,
   formDefinitionSchema,
+  type NormalizedContact,
   type SubmissionRequest,
   validateSubmission,
 } from "@leadops/domain";
@@ -117,20 +120,20 @@ export type IngestResult =
 /** sha256 of the canonical (sorted-key) JSON of what identifies a submission. */
 export function submissionRequestHash(request: Pick<SubmissionRequest, "formVersion" | "answers">): string {
   return createHash("sha256")
-    .update(canonicalJson({ formVersion: request.formVersion, answers: request.answers }))
+    .update(requestJson({ formVersion: request.formVersion, answers: request.answers }))
     .digest("hex");
 }
 
-function canonicalJson(value: unknown): string {
+export function requestJson(value: unknown): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (Array.isArray(value)) return `[${value.map(requestJson).join(",")}]`;
   const entries = Object.entries(value as Record<string, unknown>)
     .filter(([, v]) => v !== undefined)
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
+  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${requestJson(v)}`).join(",")}}`;
 }
 
-async function advisoryLock(tx: Executor, key: string): Promise<void> {
+export async function advisoryLock(tx: Executor, key: string): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
 }
 
@@ -168,154 +171,219 @@ export async function ingestSubmission(db: Database, input: IngestInput): Promis
     const { answers, normalized } = validation;
     const now = input.now ?? new Date();
 
-    await advisoryLock(tx, `contact-email:${funnel.workspaceId}:${normalized.email}`);
+    const consentCopy = funnel.form.questions.find((q) => q.type === "consent");
+    const recorded = await recordSubmission(tx, {
+      workspaceId: funnel.workspaceId,
+      campaignId: funnel.campaignId,
+      campaignSlug: funnel.slug,
+      formVersionId: funnel.formVersionId,
+      formKey: funnel.form.key,
+      formVersion: funnel.formVersion,
+      artifact: funnel.artifact,
+      source: "web_form",
+      answers,
+      normalized,
+      consents: normalized.consents.map((purpose) => ({
+        purpose,
+        copyVersion: consentCopy?.type === "consent" ? consentCopy.copyVersion : "unknown",
+      })),
+      idempotencyKey: request.idempotencyKey,
+      requestHash,
+      attribution: request.attribution satisfies Attribution,
+      submittedAt: now,
+      now,
+      correlationId: input.correlationId,
+      resendWindowHours: input.resendWindowHours,
+    });
+    return { kind: "created", ...recorded, deliveryStatus: recorded.deliveryStatus ?? "queued" } as const;
+  });
+}
 
-    // --- Contact ---------------------------------------------------------------------
-    const [found] = await tx
-      .select()
+export interface RecordInput {
+  workspaceId: string;
+  campaignId: string;
+  campaignSlug: string;
+  formVersionId: string;
+  formKey: string;
+  formVersion: number;
+  /** Guide to deliver, or null when the prospect did not request one. */
+  artifact: string | null;
+  source: "web_form" | "meta_instant_form";
+  answers: CleanAnswers;
+  normalized: NormalizedContact;
+  consents: Array<{ purpose: ConsentPurpose; copyVersion: string }>;
+  idempotencyKey?: string;
+  externalId?: string;
+  requestHash: string;
+  attribution: unknown;
+  submittedAt: Date;
+  now: Date;
+  correlationId: string;
+  resendWindowHours: number;
+}
+
+/**
+ * Records one validated submission inside the caller's transaction. Every prospect-facing
+ * source uses this, so contact matching, consent, delivery and history cannot drift.
+ */
+export async function recordSubmission(
+  tx: Executor,
+  input: RecordInput,
+): Promise<{
+  submissionId: string;
+  leadId: string;
+  submittedAt: Date;
+  deliveryStatus: DeliveryStatus | null;
+}> {
+  const { workspaceId, normalized, answers, now, submittedAt } = input;
+  await advisoryLock(tx, `contact-email:${workspaceId}:${normalized.email}`);
+
+  // --- Contact ---------------------------------------------------------------------
+  const [found] = await tx
+    .select()
+    .from(contact)
+    .where(and(eq(contact.workspaceId, workspaceId), eq(contact.emailNormalized, normalized.email)))
+    .limit(1);
+  let contactId: string;
+  const conflicts: string[] = [];
+  if (found) {
+    contactId = found.id;
+    if (normalized.phoneE164 && found.phoneE164 && normalized.phoneE164 !== found.phoneE164) {
+      conflicts.push("phone_mismatch");
+    }
+  } else {
+    const [created] = await tx
+      .insert(contact)
+      .values({
+        workspaceId,
+        fullName: normalized.fullName,
+        emailNormalized: normalized.email,
+        phoneE164: normalized.phoneE164,
+        company: normalized.company,
+        timeZone: normalized.timeZone,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning({ id: contact.id });
+    if (!created) throw new Error("contact insert failed");
+    contactId = created.id;
+  }
+  if (normalized.phoneE164) {
+    const [sharedPhone] = await tx
+      .select({ id: contact.id })
       .from(contact)
-      .where(and(eq(contact.workspaceId, funnel.workspaceId), eq(contact.emailNormalized, normalized.email)))
-      .limit(1);
-    let contactId: string;
-    const conflicts: string[] = [];
-    if (found) {
-      contactId = found.id;
-      if (normalized.phoneE164 && found.phoneE164 && normalized.phoneE164 !== found.phoneE164) {
-        conflicts.push("phone_mismatch");
-      }
-    } else {
-      const [created] = await tx
-        .insert(contact)
-        .values({
-          workspaceId: funnel.workspaceId,
-          fullName: normalized.fullName,
-          emailNormalized: normalized.email,
-          phoneE164: normalized.phoneE164,
-          company: normalized.company,
-          timeZone: normalized.timeZone,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .returning({ id: contact.id });
-      if (!created) throw new Error("contact insert failed");
-      contactId = created.id;
-    }
-    if (normalized.phoneE164) {
-      const [sharedPhone] = await tx
-        .select({ id: contact.id })
-        .from(contact)
-        .where(
-          and(
-            eq(contact.workspaceId, funnel.workspaceId),
-            eq(contact.phoneE164, normalized.phoneE164),
-            ne(contact.id, contactId),
-          ),
-        )
-        .limit(1);
-      if (sharedPhone) conflicts.push("phone_shared");
-    }
-    if (found) {
-      // Fill gaps only; never overwrite what the contact already has.
-      const fill = {
-        ...(!found.phoneE164 && normalized.phoneE164 && !conflicts.includes("phone_shared")
-          ? { phoneE164: normalized.phoneE164 }
-          : {}),
-        ...(!found.company && normalized.company ? { company: normalized.company } : {}),
-        ...(!found.timeZone && normalized.timeZone ? { timeZone: normalized.timeZone } : {}),
-        ...(conflicts.length > 0 && !found.identityConflict ? { identityConflict: true } : {}),
-      };
-      if (Object.keys(fill).length > 0) {
-        await tx
-          .update(contact)
-          .set({ ...fill, updatedAt: now })
-          .where(eq(contact.id, contactId));
-      }
-    } else if (conflicts.length > 0) {
-      await tx.update(contact).set({ identityConflict: true }).where(eq(contact.id, contactId));
-    }
-
-    // --- Lead --------------------------------------------------------------------------
-    const [openLead] = await tx
-      .select({ id: lead.id })
-      .from(lead)
       .where(
         and(
-          eq(lead.workspaceId, funnel.workspaceId),
-          eq(lead.contactId, contactId),
-          eq(lead.campaignId, funnel.campaignId),
-          notInArray(lead.stage, [...CLOSED_STAGES]),
+          eq(contact.workspaceId, workspaceId),
+          eq(contact.phoneE164, normalized.phoneE164),
+          ne(contact.id, contactId),
         ),
       )
-      .orderBy(desc(lead.createdAt))
       .limit(1);
-    let leadId: string;
-    if (openLead) {
-      leadId = openLead.id;
+    if (sharedPhone) conflicts.push("phone_shared");
+  }
+  if (found) {
+    // Fill gaps only; never overwrite what the contact already has.
+    const fill = {
+      ...(!found.phoneE164 && normalized.phoneE164 && !conflicts.includes("phone_shared")
+        ? { phoneE164: normalized.phoneE164 }
+        : {}),
+      ...(!found.company && normalized.company ? { company: normalized.company } : {}),
+      ...(!found.timeZone && normalized.timeZone ? { timeZone: normalized.timeZone } : {}),
+      ...(conflicts.length > 0 && !found.identityConflict ? { identityConflict: true } : {}),
+    };
+    if (Object.keys(fill).length > 0) {
       await tx
-        .update(lead)
-        .set({ version: sql`${lead.version} + 1`, updatedAt: now })
-        .where(eq(lead.id, leadId));
-    } else {
-      const [created] = await tx
-        .insert(lead)
-        .values({
-          workspaceId: funnel.workspaceId,
-          contactId,
-          campaignId: funnel.campaignId,
-          source: "web_form",
-          createdAt: now,
-          updatedAt: now,
-        })
-        .returning({ id: lead.id });
-      if (!created) throw new Error("lead insert failed");
-      leadId = created.id;
+        .update(contact)
+        .set({ ...fill, updatedAt: now })
+        .where(eq(contact.id, contactId));
     }
+  } else if (conflicts.length > 0) {
+    await tx.update(contact).set({ identityConflict: true }).where(eq(contact.id, contactId));
+  }
 
-    // --- Submission (immutable) -------------------------------------------------------
-    const [sub] = await tx
-      .insert(submission)
+  // --- Lead --------------------------------------------------------------------------
+  const [openLead] = await tx
+    .select({ id: lead.id })
+    .from(lead)
+    .where(
+      and(
+        eq(lead.workspaceId, workspaceId),
+        eq(lead.contactId, contactId),
+        eq(lead.campaignId, input.campaignId),
+        notInArray(lead.stage, [...CLOSED_STAGES]),
+      ),
+    )
+    .orderBy(desc(lead.createdAt))
+    .limit(1);
+  let leadId: string;
+  if (openLead) {
+    leadId = openLead.id;
+    await tx
+      .update(lead)
+      .set({ version: sql`${lead.version} + 1`, updatedAt: now })
+      .where(eq(lead.id, leadId));
+  } else {
+    const [created] = await tx
+      .insert(lead)
       .values({
-        workspaceId: funnel.workspaceId,
-        leadId,
-        formVersionId: funnel.formVersionId,
-        source: "web_form",
-        idempotencyKey: request.idempotencyKey,
-        requestHash,
-        answers,
-        normalized,
-        attribution: request.attribution satisfies Attribution,
-        submittedAt: now,
+        workspaceId,
+        contactId,
+        campaignId: input.campaignId,
+        source: input.source,
+        createdAt: submittedAt,
+        updatedAt: now,
       })
-      .returning({ id: submission.id, submittedAt: submission.submittedAt });
-    if (!sub) throw new Error("submission insert failed");
-    await assess(tx, funnel.workspaceId, leadId, sub.id);
+      .returning({ id: lead.id });
+    if (!created) throw new Error("lead insert failed");
+    leadId = created.id;
+  }
 
-    // --- Consent ledger: the guide request itself plus each purpose explicitly ticked.
-    // Unticked boxes are not treated as revocations; revoking is an explicit action.
-    const consentCopy = funnel.form.questions.find((q) => q.type === "consent");
-    await tx.insert(consentEvent).values([
-      {
-        workspaceId: funnel.workspaceId,
+  // --- Submission (immutable) -------------------------------------------------------
+  const [sub] = await tx
+    .insert(submission)
+    .values({
+      workspaceId,
+      leadId,
+      formVersionId: input.formVersionId,
+      source: input.source,
+      idempotencyKey: input.idempotencyKey,
+      externalId: input.externalId,
+      requestHash: input.requestHash,
+      answers,
+      normalized,
+      attribution: input.attribution,
+      submittedAt,
+    })
+    .returning({ id: submission.id, submittedAt: submission.submittedAt });
+  if (!sub) throw new Error("submission insert failed");
+  // Assess the newest submission, so a late or out-of-order event cannot replace newer answers.
+  await assess(tx, workspaceId, leadId);
+
+  // --- Consent ledger: the guide request itself plus each purpose explicitly ticked.
+  // Unticked boxes are not treated as revocations; revoking is an explicit action.
+  const { artifact } = input;
+  const grants = [
+    ...(artifact
+      ? [{ purpose: "guide_delivery" as const, copyVersion: `${input.formKey}@v${input.formVersion}` }]
+      : []),
+    ...input.consents,
+  ];
+  if (grants.length)
+    await tx.insert(consentEvent).values(
+      grants.map((grant) => ({
+        workspaceId,
         contactId,
-        purpose: "guide_delivery" as const,
+        ...grant,
         action: "grant" as const,
-        copyVersion: `${funnel.form.key}@v${funnel.formVersion}`,
-        origin: "web_form",
+        origin: input.source,
         submissionId: sub.id,
-        occurredAt: now,
-      },
-      ...normalized.consents.map((purpose) => ({
-        workspaceId: funnel.workspaceId,
-        contactId,
-        purpose,
-        action: "grant" as const,
-        copyVersion: consentCopy?.type === "consent" ? consentCopy.copyVersion : "unknown",
-        origin: "web_form",
-        submissionId: sub.id,
-        occurredAt: now,
+        occurredAt: submittedAt,
       })),
-    ]);
+    );
 
+  let deliveryStatus: DeliveryStatus | null = null;
+  if (artifact) {
     // --- Guide delivery: skip if this contact was sent the guide within the window.
     const windowStart = new Date(now.getTime() - input.resendWindowHours * 3_600_000);
     const [recent] =
@@ -325,24 +393,24 @@ export async function ingestSubmission(db: Database, input: IngestInput): Promis
             .from(delivery)
             .where(
               and(
-                eq(delivery.workspaceId, funnel.workspaceId),
+                eq(delivery.workspaceId, workspaceId),
                 eq(delivery.contactId, contactId),
-                eq(delivery.artifact, funnel.artifact),
+                eq(delivery.artifact, artifact),
                 inArray(delivery.status, SENT_OR_SENDING),
                 gt(delivery.createdAt, windowStart),
               ),
             )
             .limit(1)
         : [];
-    const deliveryStatus: DeliveryStatus = recent ? "skipped_duplicate" : "queued";
+    deliveryStatus = recent ? "skipped_duplicate" : "queued";
     const [del] = await tx
       .insert(delivery)
       .values({
-        workspaceId: funnel.workspaceId,
+        workspaceId,
         leadId,
         contactId,
         submissionId: sub.id,
-        artifact: funnel.artifact,
+        artifact: artifact,
         status: deliveryStatus,
         createdAt: now,
         updatedAt: now,
@@ -353,51 +421,45 @@ export async function ingestSubmission(db: Database, input: IngestInput): Promis
       await enqueueJob(tx, {
         type: "guide.deliver",
         payload: { deliveryId: del.id },
-        workspaceId: funnel.workspaceId,
+        workspaceId,
         correlationId: input.correlationId,
         dedupeKey: `${del.id}:1`,
         runAt: now,
       });
     }
+  }
 
-    // --- Timeline (safe, structured details only) -------------------------------------
-    await tx.insert(activity).values([
-      {
-        workspaceId: funnel.workspaceId,
-        leadId,
-        type: openLead ? "lead.resubmitted" : "lead.submitted",
-        actorType: "prospect" as const,
-        details: {
-          source: "web_form",
-          campaignSlug: funnel.slug,
-          formVersion: funnel.formVersion,
-          submissionId: sub.id,
-          guideDelivery: deliveryStatus,
-        },
-        occurredAt: now,
-      },
-      ...(conflicts.length > 0
-        ? [
-            {
-              workspaceId: funnel.workspaceId,
-              leadId,
-              type: "contact.identity_conflict",
-              actorType: "system" as const,
-              details: { reasons: conflicts, submissionId: sub.id },
-              occurredAt: now,
-            },
-          ]
-        : []),
-    ]);
-
-    return {
-      kind: "created",
-      submissionId: sub.id,
+  // --- Timeline (safe, structured details only) -------------------------------------
+  await tx.insert(activity).values([
+    {
+      workspaceId,
       leadId,
-      submittedAt: sub.submittedAt,
-      deliveryStatus,
-    } as const;
-  });
+      type: openLead ? "lead.resubmitted" : "lead.submitted",
+      actorType: "prospect" as const,
+      details: {
+        source: input.source,
+        campaignSlug: input.campaignSlug,
+        formVersion: input.formVersion,
+        submissionId: sub.id,
+        guideDelivery: deliveryStatus,
+      },
+      occurredAt: now,
+    },
+    ...(conflicts.length > 0
+      ? [
+          {
+            workspaceId,
+            leadId,
+            type: "contact.identity_conflict",
+            actorType: "system" as const,
+            details: { reasons: conflicts, submissionId: sub.id },
+            occurredAt: now,
+          },
+        ]
+      : []),
+  ]);
+
+  return { submissionId: sub.id, leadId, submittedAt: sub.submittedAt, deliveryStatus };
 }
 
 async function findByIdempotencyKey(

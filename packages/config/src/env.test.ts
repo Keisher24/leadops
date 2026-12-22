@@ -81,3 +81,16 @@ describe("redactEnv", () => {
     expect(String(redacted.DATABASE_URL)).toContain("***");
   });
 });
+
+describe("Meta settings", () => {
+  const token = "meta-token-0123456789";
+  it("keeps the live reader behind both the switch and a token", () => {
+    expect(loadWorkerEnv(worker)).toMatchObject({ META_PROVIDER: "mock", META_GRAPH_VERSION: "v27.0" });
+    const graph = { ...worker, META_PROVIDER: "graph" };
+    expect(() => loadWorkerEnv({ ...graph, META_ACCESS_TOKEN: token })).toThrow(/LIVE_INTEGRATIONS_ENABLED/);
+    expect(() => loadWorkerEnv({ ...graph, LIVE_INTEGRATIONS_ENABLED: "true" })).toThrow(/META_ACCESS_TOKEN/);
+    const env = loadWorkerEnv({ ...graph, LIVE_INTEGRATIONS_ENABLED: "true", META_ACCESS_TOKEN: token });
+    expect(JSON.stringify(redactEnv(env))).not.toContain(token);
+    expect(() => loadWorkerEnv({ ...worker, META_GRAPH_VERSION: "../x" })).toThrow(ConfigError);
+  });
+});

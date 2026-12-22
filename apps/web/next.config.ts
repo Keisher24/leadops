@@ -21,7 +21,7 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   // Workspace packages ship TypeScript source.
-  transpilePackages: ["@leadops/config", "@leadops/db", "@leadops/domain"],
+  transpilePackages: ["@leadops/config", "@leadops/db", "@leadops/domain", "@leadops/integrations"],
   serverExternalPackages: ["pg"],
   poweredByHeader: false,
   typedRoutes: true,

@@ -1,8 +1,9 @@
-import type { Assessment, Segment } from "@leadops/domain";
+import type { Assessment, Segment, SourceFieldMap } from "@leadops/domain";
 import { CONSENT_LEDGER_PURPOSES, DELIVERY_STATUSES, PIPELINE_STAGES, ROLES } from "@leadops/domain";
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  date,
   foreignKey,
   index,
   integer,
@@ -383,6 +384,7 @@ export const activity = pgTable(
       foreignColumns: [lead.workspaceId, lead.id],
     }).onDelete("cascade"),
     index("activity_lead_idx").on(t.workspaceId, t.leadId, t.occurredAt.desc()),
+    index("activity_ws_time_idx").on(t.workspaceId, t.occurredAt),
   ],
 );
 
@@ -535,5 +537,144 @@ export const booking = pgTable(
     ),
     unique("booking_slot").on(t.workspaceId, t.startsAt),
     unique("booking_request").on(t.workspaceId, t.leadId, t.leadVersion),
+  ],
+);
+
+/* ------------------------------------------------------------------------------------
+ * Analytics: anonymous first-party visit totals. One row per campaign and workspace-local
+ * day, with no visitor, address, user agent or URL stored.
+ * ---------------------------------------------------------------------------------- */
+
+export const campaignVisit = pgTable(
+  "campaign_visit",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    campaignId: uuid("campaign_id").notNull(),
+    day: date("day", { mode: "string" }).notNull(),
+    visits: integer("visits").notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ name: "campaign_visit_pk", columns: [t.campaignId, t.day] }),
+    foreignKey({
+      name: "campaign_visit_campaign_fk",
+      columns: [t.workspaceId, t.campaignId],
+      foreignColumns: [campaign.workspaceId, campaign.id],
+    }).onDelete("cascade"),
+    index("campaign_visit_ws_day_idx").on(t.workspaceId, t.day),
+  ],
+);
+
+/* ------------------------------------------------------------------------------------
+ * External lead sources. A mapping is the only thing that ties a provider page/form to a
+ * workspace; webhook payloads can never choose a tenant themselves.
+ * ---------------------------------------------------------------------------------- */
+
+export const leadSourceMapping = pgTable(
+  "lead_source_mapping",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    campaignId: uuid("campaign_id").notNull(),
+    provider: text("provider").$type<"meta">().notNull(),
+    pageId: text("page_id").notNull(),
+    formId: text("form_id").notNull(),
+    fieldMap: jsonb("field_map").$type<SourceFieldMap>().notNull(),
+    /** True only when the native form itself offers the guide. */
+    offersGuide: boolean("offers_guide").notNull().default(false),
+    active: boolean("active").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("lead_source_mapping_form_uq").on(t.provider, t.pageId, t.formId),
+    foreignKey({
+      name: "lead_source_mapping_campaign_fk",
+      columns: [t.workspaceId, t.campaignId],
+      foreignColumns: [campaign.workspaceId, campaign.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const inboundEventStateEnum = pgEnum("inbound_event_state", [
+  "received",
+  "processed",
+  "failed",
+  /** Signed event for a page/form no workspace has mapped. Kept so no lead is lost silently. */
+  "unmapped",
+]);
+
+export const inboundEvent = pgTable(
+  "inbound_event",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").references(() => workspace.id, { onDelete: "cascade" }),
+    mappingId: uuid("mapping_id").references(() => leadSourceMapping.id, { onDelete: "set null" }),
+    provider: text("provider").$type<"meta">().notNull(),
+    externalId: text("external_id").notNull(),
+    /** Provider ids and event time only; contact details are fetched later and never stored here. */
+    reference: jsonb("reference").$type<{ pageId: string; formId: string; createdTime: number }>().notNull(),
+    state: inboundEventStateEnum("state").notNull().default("received"),
+    /** Codes such as `option_unmapped:business_budget`; never submitted values. */
+    issues: jsonb("issues").$type<string[]>().notNull().default([]),
+    submissionId: uuid("submission_id").references(() => submission.id, { onDelete: "set null" }),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+  },
+  (t) => [
+    unique("inbound_event_external_uq").on(t.provider, t.externalId),
+    index("inbound_event_ws_state_idx").on(t.workspaceId, t.state),
+  ],
+);
+
+/* ------------------------------------------------------------------------------------
+ * Background CSV import. Rows are staged with their validation result, then committed in
+ * chunks by the worker. Staged values are cleared as soon as a row is settled.
+ * ---------------------------------------------------------------------------------- */
+
+export const importStateEnum = pgEnum("import_state", ["draft", "running", "completed"]);
+export const importRowStateEnum = pgEnum("import_row_state", ["ready", "invalid", "duplicate", "imported"]);
+
+export const importBatch = pgTable(
+  "import_batch",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    campaignId: uuid("campaign_id").notNull(),
+    createdByUserId: text("created_by_user_id").references(() => user.id, { onDelete: "set null" }),
+    state: importStateEnum("state").notNull().default("draft"),
+    totalRows: integer("total_rows").notNull(),
+    createdAt: createdAt(),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+  },
+  (t) => [
+    unique("import_batch_ws_id_uq").on(t.workspaceId, t.id),
+    foreignKey({
+      name: "import_batch_campaign_fk",
+      columns: [t.workspaceId, t.campaignId],
+      foreignColumns: [campaign.workspaceId, campaign.id],
+    }).onDelete("cascade"),
+    index("import_batch_ws_created_idx").on(t.workspaceId, t.createdAt.desc()),
+  ],
+);
+
+export const importRow = pgTable(
+  "import_row",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    importId: uuid("import_id").notNull(),
+    /** Line number in the file as a spreadsheet shows it (the header is row 1). */
+    rowNumber: integer("row_number").notNull(),
+    state: importRowStateEnum("state").notNull(),
+    error: text("error"),
+    data: jsonb("data").$type<Record<string, string>>(),
+  },
+  (t) => [
+    primaryKey({ name: "import_row_pk", columns: [t.importId, t.rowNumber] }),
+    foreignKey({
+      name: "import_row_batch_fk",
+      columns: [t.workspaceId, t.importId],
+      foreignColumns: [importBatch.workspaceId, importBatch.id],
+    }).onDelete("cascade"),
+    index("import_row_state_idx").on(t.importId, t.state, t.rowNumber),
   ],
 );
