@@ -1,6 +1,6 @@
 "use client";
 
-import { otherKey, type PhoneCountry, type Question } from "@leadops/domain";
+import { isSelect, otherKey, type PhoneCountry, type Question } from "@leadops/domain";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Field,
@@ -13,7 +13,7 @@ import {
   FieldTitle,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -26,7 +26,7 @@ interface Props {
   error: string | undefined;
   onChange: (id: string, value: AnswerValue) => void;
   phoneCountries: Array<PhoneCountry & { name: string }>;
-  timeZones: string[];
+  timeZones: Array<{ name: string; zones: Array<{ value: string; label: string }> }>;
 }
 
 // Funnel controls are larger than the workspace's (comfortable touch targets on phones).
@@ -54,6 +54,20 @@ export function QuestionField({ question: q, answers, error, onChange, phoneCoun
   );
   const help = q.help && <FieldDescription id={helpId}>{q.help}</FieldDescription>;
   const errorNode = error && <FieldError id={errorId}>{error}</FieldError>;
+
+  const otherId = `${id}-other-text`;
+  const otherField = isSelect(q) && q.allowOther && (
+    <Field>
+      <FieldLabel htmlFor={otherId}>Tell us briefly</FieldLabel>
+      <Input
+        id={otherId}
+        maxLength={200}
+        value={typeof answers[otherKey(q.id)] === "string" ? (answers[otherKey(q.id)] as string) : ""}
+        onChange={(e) => onChange(otherKey(q.id), e.target.value)}
+        className={control}
+      />
+    </Field>
+  );
 
   switch (q.type) {
     case "text":
@@ -163,10 +177,14 @@ export function QuestionField({ question: q, answers, error, onChange, phoneCoun
             className="w-full [&_select]:h-11 [&_select]:text-base md:[&_select]:text-[0.9375rem]"
           >
             <NativeSelectOption value="">Choose your time zone</NativeSelectOption>
-            {timeZones.map((tz) => (
-              <NativeSelectOption key={tz} value={tz}>
-                {tz.replaceAll("_", " ")}
-              </NativeSelectOption>
+            {timeZones.map((group) => (
+              <NativeSelectOptGroup key={group.name} label={group.name}>
+                {group.zones.map((z) => (
+                  <NativeSelectOption key={z.value} value={z.value}>
+                    {z.label}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelectOptGroup>
             ))}
           </NativeSelect>
           {help}
@@ -176,7 +194,6 @@ export function QuestionField({ question: q, answers, error, onChange, phoneCoun
 
     case "single_select": {
       const selected = typeof value === "string" ? value : "";
-      const otherId = `${id}-other-text`;
       return (
         <FieldSet data-invalid={invalid} className="gap-3">
           <FieldLegend variant="label">{label}</FieldLegend>
@@ -208,47 +225,40 @@ export function QuestionField({ question: q, answers, error, onChange, phoneCoun
               );
             })}
           </RadioGroup>
-          {q.allowOther && selected === "other" && (
-            <Field>
-              <FieldLabel htmlFor={otherId}>Tell us briefly</FieldLabel>
-              <Input
-                id={otherId}
-                maxLength={200}
-                value={typeof answers[otherKey(q.id)] === "string" ? (answers[otherKey(q.id)] as string) : ""}
-                onChange={(e) => onChange(otherKey(q.id), e.target.value)}
-                className={control}
-              />
-            </Field>
-          )}
+          {selected === "other" && otherField}
           {errorNode}
         </FieldSet>
       );
     }
 
+    case "multi_select":
     case "consent": {
-      const chosen = Array.isArray(value) ? value : [];
+      const chosen = Array.isArray(value) ? value : typeof value === "string" && value ? [value] : [];
+      const choices =
+        q.type === "consent"
+          ? q.purposes.map((p) => ({ value: p.purpose as string, label: p.label }))
+          : q.options;
       return (
-        <FieldSet data-invalid={invalid} className="gap-3">
-          <FieldLegend variant="label">{q.label}</FieldLegend>
+        <FieldSet data-invalid={invalid} aria-describedby={describedBy} className="gap-3">
+          <FieldLegend variant="label">{label}</FieldLegend>
           {help}
-          <div className="flex flex-col gap-2">
-            {q.purposes.map((p) => {
-              const optionId = `${id}-${p.purpose}`;
+          <div className={q.type === "consent" ? "flex flex-col gap-2" : "grid gap-2 sm:grid-cols-2"}>
+            {choices.map((p) => {
+              const optionId = `${id}-${p.value}`;
               return (
-                <FieldLabel key={p.purpose} htmlFor={optionId}>
+                <FieldLabel key={p.value} htmlFor={optionId}>
                   <Field orientation="horizontal" className="min-h-11 items-center">
                     <Checkbox
                       className="border-muted-foreground"
                       id={optionId}
                       name={q.id}
-                      value={p.purpose}
-                      checked={chosen.includes(p.purpose)}
+                      aria-invalid={invalid}
+                      value={p.value}
+                      checked={chosen.includes(p.value)}
                       onCheckedChange={(checked) =>
                         onChange(
                           q.id,
-                          checked
-                            ? [...new Set([...chosen, p.purpose])]
-                            : chosen.filter((c) => c !== p.purpose),
+                          checked ? [...new Set([...chosen, p.value])] : chosen.filter((c) => c !== p.value),
                         )
                       }
                     />
@@ -260,6 +270,7 @@ export function QuestionField({ question: q, answers, error, onChange, phoneCoun
               );
             })}
           </div>
+          {chosen.includes("other") && otherField}
           {errorNode}
         </FieldSet>
       );

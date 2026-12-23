@@ -64,6 +64,16 @@ export function mapSourceLead(form: FormDefinition, map: SourceFieldMap, lead: S
       continue;
     }
     if (!value) continue;
+    if (form.questions.find((q) => q.id === target.questionId)?.type === "multi_select") {
+      const { options } = target;
+      const chosen = values
+        .filter((v) => v.trim())
+        .flatMap((v) => (!options ? [v] : Object.hasOwn(options, v) ? [options[v]] : []));
+      if (chosen.length < values.filter((v) => v.trim()).length)
+        issues.push(`option_unmapped:${target.questionId}`);
+      if (chosen.length) raw[target.questionId] = chosen;
+      continue;
+    }
     if (target.options) {
       const option = Object.hasOwn(target.options, value) ? target.options[value] : undefined;
       if (option) raw[target.questionId] = option;

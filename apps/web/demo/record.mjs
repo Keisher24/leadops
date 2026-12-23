@@ -130,7 +130,8 @@ try {
     await click(page.getByRole("radio", { name, exact: true }));
   await click(button("Continue"));
   await say("They can also explain the problem in their own words.");
-  await click(page.getByRole("radio", { name: "More qualified leads" }));
+  for (const name of ["More qualified leads", "Lower cost per customer"])
+    await click(page.getByRole("checkbox", { name }));
   await type(
     page.getByLabel("What is getting in the way?"),
     "Our leads are poor quality. We lost 8 bookings last month.",

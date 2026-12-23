@@ -76,7 +76,7 @@ export function validatePolicyAgainstForm(policy: PolicyDefinition, form: FormDe
   const checkOptions = (questionId: string, options: string[], where: string) => {
     const valid = selectOptionValues(form, questionId);
     if (valid.length === 0) {
-      problems.push(`${where}: ${questionId} is not a single_select question in the form`);
+      problems.push(`${where}: ${questionId} is not a select question in the form`);
       return;
     }
     for (const o of options) {

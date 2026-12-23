@@ -19,6 +19,18 @@ describe("staff-facing labels", () => {
     ]);
   });
 
+  it("reads several goals, one older goal and a time zone in words", () => {
+    const text = (answers: object) => answerRows(answers).map((r) => r.text);
+    expect(text({ primary_goal: ["more_qualified_leads", "launch_campaigns"] })).toEqual([
+      "More qualified leads, Launch paid campaigns",
+    ]);
+    expect(text({ primary_goal: "launch_campaigns", timezone: "America/Toronto" })).toEqual([
+      "Launch paid campaigns",
+      "Eastern (Toronto, Montreal)",
+    ]);
+    expect(text({ timezone: "America/Mexico_City" })).toEqual(["America/Mexico City"]);
+  });
+
   it("says when no permission was given and keeps values the form does not know", () => {
     expect(answerRows({ contact_permissions: [] })[0]?.text).toBe("Nothing");
     expect(answerRows({ business_budget: "9_new_band" })[0]?.text).toBe("9_new_band");

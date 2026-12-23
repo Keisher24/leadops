@@ -114,7 +114,7 @@ const ZONES = [
   "America/Denver",
   "America/Los_Angeles",
   "America/Toronto",
-  "Europe/London",
+  "America/Vancouver",
 ];
 const PAINS = [
   "Our ads get clicks but most leads never answer the phone. We are paying for traffic that does not turn into booked calls.",
@@ -195,7 +195,7 @@ export function referencePersonas(): SeedLead[] {
         business_budget: "5000_plus",
         buy_timeline: "now_14d",
         decision_authority: "decision_maker",
-        primary_goal: "more_qualified_leads",
+        primary_goal: ["more_qualified_leads", "lower_acquisition_cost"],
         pain_details:
           "Lead quality from our current ads is poor; most inquiries are outside our service area. We are wasting about $2k a month on leads we cannot serve.",
         prior_attempts: "Tried running Facebook ads ourselves for six months.",
@@ -217,7 +217,7 @@ export function referencePersonas(): SeedLead[] {
         business_budget: "2000_4999",
         buy_timeline: "31_90d",
         decision_authority: "decision_maker",
-        primary_goal: "launch_campaigns",
+        primary_goal: ["launch_campaigns"],
         pain_details: "We have never run paid campaigns and do not know where to start with targeting.",
         prior_attempts: "",
         desired_outcome: "A steady flow of new patient bookings.",
@@ -238,7 +238,7 @@ export function referencePersonas(): SeedLead[] {
         business_budget: "500_1999",
         buy_timeline: "now_14d",
         decision_authority: "decision_maker",
-        primary_goal: "more_qualified_leads",
+        primary_goal: ["more_qualified_leads"],
         pain_details:
           "Wholesale orders dried up and we are close to missing payroll. We need catering clients this month.",
         prior_attempts: "Posted on local groups.",
@@ -260,7 +260,7 @@ export function referencePersonas(): SeedLead[] {
         business_budget: "unsure",
         buy_timeline: "15_30d",
         decision_authority: "shared",
-        primary_goal: "lower_acquisition_cost",
+        primary_goal: ["lower_acquisition_cost"],
         pain_details: "Our cost per client is too high. We might invest $5k if ROI is proven.",
         prior_attempts: "",
         desired_outcome: "",
@@ -281,7 +281,7 @@ export function referencePersonas(): SeedLead[] {
         business_budget: "under_500",
         buy_timeline: "later",
         decision_authority: "researcher",
-        primary_goal: "other",
+        primary_goal: ["other"],
         primary_goal_other: "Just curious about marketing",
         pain_details: "",
         prior_attempts: "",
@@ -296,6 +296,9 @@ export function generateSeedLeads(count: number, seed = 20261219): SeedLead[] {
   const personas = referencePersonas();
   const leads: SeedLead[] = personas.slice(0, Math.min(count, personas.length));
   const option = (qid: string) => pick(rng, selectOptionValues(DEFAULT_FORM, qid));
+  // Every third lead picks a second goal, except those who chose "something else".
+  const goals = (first: string, i: number) =>
+    first === "other" || i % 3 ? [first] : [...new Set([first, "improve_conversion"])];
   for (let i = leads.length; i < count; i++) {
     const first = pick(rng, FIRST);
     const last = pick(rng, LAST);
@@ -331,7 +334,7 @@ export function generateSeedLeads(count: number, seed = 20261219): SeedLead[] {
         business_budget: option("business_budget"),
         buy_timeline: option("buy_timeline"),
         decision_authority: option("decision_authority"),
-        primary_goal: option("primary_goal"),
+        primary_goal: goals(option("primary_goal"), i),
         pain_details: pick(rng, PAINS),
         prior_attempts: "",
         desired_outcome: "",

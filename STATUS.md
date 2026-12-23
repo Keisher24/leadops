@@ -13,7 +13,7 @@ As of 2026-12-22, M2 merged through [PR #2](https://github.com/Keisher24/leadops
 | M6 — Meta integration fixtures, analytics and core scale verification | [PR #6](https://github.com/Keisher24/leadops/pull/6) merged (dd1389f) | [Results](docs/results/M6.md) · [ADR](docs/adr/0006-core-operations.md) · [Runbook](docs/RUNBOOK.md) |
 | M7 — optional voice setter simulator and adapter | Optional, not started | — |
 | M8 — optional voice receptionist simulator and adapter | Optional, not started | — |
-| M9 — portfolio delivery and pilot | [PR #7](https://github.com/Keisher24/leadops/pull/7) ready for review. Pilot not started | [Results](docs/results/M9.md) · [Demo script](docs/DEMO.md) · [ADR](docs/adr/0007-portfolio-demo.md) |
+| M9 — portfolio delivery and pilot | [PR #7](https://github.com/Keisher24/leadops/pull/7) ready for review. Pilot not started | [Results](docs/results/M9.md) · [Demo script](docs/DEMO.md) · [ADR](docs/adr/0007-portfolio-demo.md) · [Form choices](docs/adr/0008-form-choices.md) |
 
 ## M2 — completed tasks
 
@@ -127,7 +127,7 @@ Signed Meta lead webhooks with fixtures, background CSV import with column match
 
 ## M9 and next task
 
-A recorded demo, a live script, a shorter README with a system diagram, design decisions and a hosting decision are ready. `pnpm env:setup` creates local secrets. Lead pages now use plain wording, list filters live in the URL and demo leads have a staff history. No migrations. Existing databases need `pnpm db:reset` to get the new demo data. Local checks passed (141 unit, 94 database, 48 browser, build and both evals). A clean install following the README worked.
+A recorded demo, a live script, a shorter README with a system diagram, design decisions and a hosting decision are ready. `pnpm env:setup` creates local secrets. Lead pages now use plain wording, list filters live in the URL and demo leads have a staff history. After owner testing, the form takes several goals and offers only Canadian and US time zones. No migrations. Existing databases need `pnpm db:reset` to get the new form and demo data. Local checks passed (146 unit, 94 database, 48 browser, build and both evals). A clean install following the README worked.
 
 Next: owner review of the M9 PR. After that the planned core is complete. Remaining options are the voice milestones M7 and M8, or preparing for real ads: real offer and assets, hosting ([ADR 0007](docs/adr/0007-portfolio-demo.md) lists the gaps), real email and Meta conversion tracking. A pilot needs a business and its permission. No implementation blockers.
 

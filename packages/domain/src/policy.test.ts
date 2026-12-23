@@ -46,7 +46,7 @@ describe("validatePolicyAgainstForm", () => {
   it("reports references to non-select questions", () => {
     const broken = { ...DEFAULT_POLICY, fit: { ...DEFAULT_POLICY.fit, questionId: "email" } };
     expect(validatePolicyAgainstForm(broken, DEFAULT_FORM)).toEqual([
-      expect.stringContaining("email is not a single_select"),
+      expect.stringContaining("email is not a select"),
     ]);
   });
 });

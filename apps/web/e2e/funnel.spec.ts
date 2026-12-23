@@ -40,7 +40,16 @@ test.describe("prospect funnel", () => {
     await expect(page.getByLabel("Full name")).toHaveValue("Riley Funnel");
 
     await completeQuestionnaire(page, email);
-    await expect(page.getByText("Hire our first salesperson")).toBeVisible();
+    await expect(
+      page.getByText("More qualified leads, Something else: Hire our first salesperson"),
+    ).toBeVisible();
+    await expect(page.getByText("Mountain (Denver)")).toBeVisible();
+    await page.getByRole("button", { name: "Edit Contact preferences" }).click();
+    const zones = page.getByLabel("Your time zone");
+    await expect(zones.locator("optgroup")).toHaveCount(2);
+    await expect(zones.locator("optgroup[label=Canada] option").first()).toHaveText(/Newfoundland/);
+    await expect(zones.locator("option", { hasText: "London" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Continue" }).click();
     await page.getByRole("button", { name: "Send me the guide" }).click();
 
     await expect(page).toHaveURL(new RegExp(`/f/${SLUG}/thanks\\?r=r1\\.`));

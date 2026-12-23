@@ -1,6 +1,8 @@
 import { FACTOR_LABELS, type Segment, segments } from "./crm";
 import { DEFAULT_FORM } from "./default-form";
+import { isSelect } from "./form-schema";
 import { PIPELINE_STAGES, type PipelineStage, STAGE_LABELS } from "./stages";
+import { timeZoneLabel } from "./time-zones";
 
 /** Staff-facing wording for stored codes. Unknown codes fall back to readable text, never JSON. */
 export const SEGMENT_LABELS: Record<Segment, string> = {
@@ -58,8 +60,8 @@ const ANSWERS: Record<string, string> = {
   business_budget: "Budget",
   buy_timeline: "Wants to start",
   decision_authority: "Who decides",
-  primary_goal: "Main goal",
-  primary_goal_other: "Main goal, in their words",
+  primary_goal: "Main goals",
+  primary_goal_other: "Other goal, in their words",
   pain_details: "Current problem",
   prior_attempts: "Tried so far",
   desired_outcome: "Hoped-for result",
@@ -86,15 +88,17 @@ export const answerLabel = (id: string) =>
 
 /** One stored answer as a person would read it, or null when nothing was answered. */
 export function answerText(id: string, value: unknown): string | null {
+  const question = DEFAULT_FORM.questions.find((q) => q.id === id);
+  const option = (v: unknown) =>
+    isSelect(question) ? question.options.find((o) => o.value === v)?.label : undefined;
   if (Array.isArray(value)) {
-    const items = value.map((v) => PURPOSES[String(v)] ?? humanize(String(v)));
+    const items = value.map((v) => option(v) ?? PURPOSES[String(v)] ?? humanize(String(v)));
     return items.length ? items.join(", ") : id === "contact_permissions" ? "Nothing" : null;
   }
   if (typeof value === "number" || typeof value === "boolean") return String(value);
   if (typeof value !== "string" || !value.trim()) return null;
-  const question = DEFAULT_FORM.questions.find((q) => q.id === id);
-  const option = question?.type === "single_select" && question.options.find((o) => o.value === value);
-  return option ? option.label : value;
+  if (question?.type === "timezone") return timeZoneLabel(value);
+  return option(value) ?? value;
 }
 
 /** Answered questions in form order, then anything the current form does not know. */

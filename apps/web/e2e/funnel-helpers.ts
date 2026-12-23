@@ -75,7 +75,8 @@ export async function completeQuestionnaire(page: Page, email: string) {
   await page.getByRole("radio", { name: "I decide", exact: true }).click();
   await page.getByRole("button", { name: "Continue" }).click();
 
-  await page.getByRole("radio", { name: "Something else" }).click();
+  await page.getByRole("checkbox", { name: "More qualified leads" }).click();
+  await page.getByRole("checkbox", { name: "Something else" }).click();
   await page.getByLabel("Tell us briefly").fill("Hire our first salesperson");
   await page.getByRole("button", { name: "Continue" }).click();
 

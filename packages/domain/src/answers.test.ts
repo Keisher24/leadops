@@ -94,6 +94,42 @@ describe("validateSubmission", () => {
     expect(filled.ok && filled.answers.primary_goal_other).toBe("Rebrand");
   });
 
+  it("stores several goals once each, in form order", () => {
+    const goals = (primary_goal: unknown, extra = {}) => {
+      const r = validateSubmission(DEFAULT_FORM, { ...valid, primary_goal, ...extra });
+      return r.ok ? r.answers.primary_goal : Object.keys(r.errors);
+    };
+    expect(goals(["launch_campaigns", "more_qualified_leads", "launch_campaigns"])).toEqual([
+      "more_qualified_leads",
+      "launch_campaigns",
+    ]);
+    expect(goals("launch_campaigns")).toEqual(["launch_campaigns"]);
+    expect(goals(["launch_campaigns", "other"], { primary_goal_other: "Hire" })).toEqual([
+      "launch_campaigns",
+      "other",
+    ]);
+    for (const bad of [[], ["launch_campaigns", "other"], ["launch_campaigns", "made_up"], [1]])
+      expect(goals(bad)).toEqual(["primary_goal"]);
+  });
+
+  it("offers Canadian and US time zones, unless the form sets no countries", () => {
+    const ok = (form: typeof DEFAULT_FORM, timezone: string) =>
+      validateSubmission(form, { ...valid, timezone }).ok;
+    const open = {
+      ...DEFAULT_FORM,
+      questions: DEFAULT_FORM.questions.map((q) =>
+        q.type === "timezone" ? { ...q, countries: undefined } : q,
+      ),
+    };
+    for (const zone of ["America/Toronto", "America/St_Johns", "Pacific/Honolulu"])
+      expect(ok(DEFAULT_FORM, zone)).toBe(true);
+    for (const zone of ["Europe/London", "America/Mexico_City", "UTC"]) {
+      expect(ok(DEFAULT_FORM, zone)).toBe(false);
+      expect(ok(open, zone)).toBe(true);
+    }
+    expect(ok(open, "Mars/Base")).toBe(false);
+  });
+
   it("enforces long-text minimum only when filled, and maximums always", () => {
     expect(validateSubmission(DEFAULT_FORM, { ...valid, pain_details: "" }).ok).toBe(true);
     expect(validateSubmission(DEFAULT_FORM, { ...valid, pain_details: "too short" }).ok).toBe(false);
