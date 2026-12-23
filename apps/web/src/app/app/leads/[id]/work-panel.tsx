@@ -18,7 +18,8 @@ export async function WorkPanel({
   const write = can(actor.role, "leads.write");
   const select = "mt-1 w-full rounded-lg border border-muted-foreground bg-background p-2";
   const finishedMeeting = l.stage === "booked" && b && +b.startsAt <= Date.now();
-  if (l.stage === "booked" && !finishedMeeting) {
+  const upcoming = b && +b.startsAt > Date.now();
+  if ((l.stage === "booked" && !finishedMeeting) || (l.stage === "won" && upcoming)) {
     return (
       <section>
         <h2>Discovery meeting</h2>
@@ -27,9 +28,10 @@ export async function WorkPanel({
             <p className="font-medium text-primary">Confirmed · simulated</p>
             <p className="mt-2">{moment(b.startsAt, b.timeZone)} · 30 min</p>
             <p>{b.timeZone.replaceAll("_", " ")}</p>
-            {+b.startsAt > Date.now() && (
+            {upcoming && l.stage === "booked" && (
               <p className="mt-2 text-xs text-muted-foreground">
-                Record attendance after the meeting starts.
+                Decided early? Under Update lead, move them to Won or Lost. Lost frees this time. Record a
+                no-show after the meeting starts.
               </p>
             )}
             <p className="mt-3 border-t pt-3">Confirmation {b.confirmation}</p>

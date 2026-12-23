@@ -217,12 +217,17 @@ export async function reserve(
 export async function simulateConfirmation(db: Database, workspaceId: string, id: string) {
   return db.transaction(async (tx) => {
     const scope = and(eq(booking.workspaceId, workspaceId), eq(booking.id, id));
+    const [found] = await tx.select({ leadId: booking.leadId }).from(booking).where(scope);
+    if (!found) return false;
+    // Lead first, then booking: the same order staff changes use, so they cannot deadlock.
+    const row = await lockedLead(tx, workspaceId, found.leadId);
     const [b] = await tx.select().from(booking).where(scope).for("update");
     if (!b) return false;
     if (b.confirmation !== "queued") return true;
-    const row = await lockedLead(tx, workspaceId, b.leadId);
     const confirmation =
-      row?.allowed && row.l.stage === "booked" && +b.startsAt > Date.now() ? "simulated" : "withheld";
+      row?.allowed && ["booked", "won"].includes(row.l.stage) && +b.startsAt > Date.now()
+        ? "simulated"
+        : "withheld";
     await tx.update(booking).set({ confirmation }).where(scope);
     const actor = { workspaceId, actorType: "worker" as const };
     const type = `confirmation.${confirmation}`;

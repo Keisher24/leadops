@@ -27,6 +27,7 @@ The local mock uses limited sentence patterns. Staff should verify budget and pu
 2. Log **no answer**, add a future local time and note, then save. Check **Pipeline → Didn’t answer** and, once due, **Follow-up due**. One task per lead follows its current owner.
 3. Log **answered** and leave the date empty to close the callback. The lead moves to **Contacted**. Verify their fit in conversation.
 4. Choose an available time, confirm the fictional prospect agreed to the time and zone, and book. Refresh to see **Confirmation simulated** once the worker runs. The simulator offers 30-minute meetings on weekdays from 9 am to 5 pm New York time. No external mail, invitations or calls are sent.
+   To close the deal, use **Update lead → Move to Won** or **Move to Lost**, before or after the meeting. Lost frees an upcoming time. Won is final.
 5. On a separate lead, use **Mark do not contact** to suppress outreach. Suppression also blocks pending confirmations.
 
 ## Dashboard, import and Meta leads

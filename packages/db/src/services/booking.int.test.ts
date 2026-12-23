@@ -87,6 +87,40 @@ it("commits one slot, one stage and one confirmation under contention and replay
   expect(await change(db, a, b.leadId, 4, "stage", "no_show", "Too early")).toBe(false);
   expect(row?.appointment?.confirmation).toBe("simulated");
 });
+it("records a win or loss before the meeting, and a loss frees the time", async () => {
+  await Promise.all([qualify(alex), qualify(sam)]);
+  const open = async () => (await available(db, a, zone)).some((s) => s.slotId === slot);
+  expect(await reserve(db, a, alex, 3, slot, zone, true)).toBe(true);
+  const [first] = await db.select().from(booking);
+  if (!first) throw Error("booking missing");
+  for (const early of ["attended", "no_show", "contacted"])
+    expect(await change(db, a, alex, 4, "stage", early, "Too early")).toBe(false);
+  expect(await change(db, other, alex, 4, "stage", "lost", "Wrong team")).toBe(false);
+  expect(await open()).toBe(false);
+  // The worker may be confirming at the same moment. Neither side may fail.
+  const [lost] = await Promise.all([
+    change(db, a, alex, 4, "stage", "lost", "Cancelled"),
+    simulateConfirmation(db, a.workspaceId, first.id),
+  ]);
+  expect(lost).toBe(true);
+  expect(await open()).toBe(true);
+  expect(await simulateConfirmation(db, a.workspaceId, first.id)).toBe(false);
+  const history = (await detail(db, a, alex))?.history.map((h) => h.event);
+  expect(history?.some((e) => e.type === "booked")).toBe(true);
+  expect(history?.find((e) => e.note === "Cancelled")?.details).toMatchObject({
+    from: "booked",
+    to: "lost",
+    released: first.startsAt.toISOString(),
+  });
+  // Someone else takes the freed time, then buys before the meeting. Their meeting stays.
+  expect(await reserve(db, a, sam, 3, slot, zone, true)).toBe(true);
+  expect(await change(db, a, sam, 4, "stage", "won", "Signed early")).toBe(true);
+  expect(await open()).toBe(false);
+  const kept = (await detail(db, a, sam))?.appointment;
+  if (!kept) throw Error("booking missing");
+  await simulateConfirmation(db, a.workspaceId, kept.id);
+  expect((await detail(db, a, sam))?.appointment?.confirmation).toBe("simulated");
+});
 it("withholds queued confirmation after suppression", async () => {
   await qualify(alex);
   expect(await reserve(db, a, alex, 3, slot, zone, true)).toBe(true);

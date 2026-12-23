@@ -127,7 +127,7 @@ Signed Meta lead webhooks with fixtures, background CSV import with column match
 
 ## M9 and next task
 
-A recorded demo, a live script, a shorter README with a system diagram, design decisions and a hosting decision are ready. `pnpm env:setup` creates local secrets. Lead pages now use plain wording, list filters live in the URL and demo leads have a staff history. After owner testing, the form takes several goals and offers only Canadian and US time zones. No migrations. Existing databases need `pnpm db:reset` to get the new form and demo data. Local checks passed (146 unit, 94 database, 48 browser, build and both evals). A clean install following the README worked.
+A recorded demo, a live script, a shorter README with a system diagram, design decisions and a hosting decision are ready. `pnpm env:setup` creates local secrets. Lead pages now use plain wording, list filters live in the URL and demo leads have a staff history. After owner testing, the form takes several goals and offers only Canadian and US time zones. Booked leads can be marked Won or Lost before the meeting, and Lost frees the time. No migrations. Existing databases need `pnpm db:reset` to get the new form and demo data. Local checks passed (146 unit, 95 database, 48 browser, build and both evals). A clean install following the README worked.
 
 Next: owner review of the M9 PR. After that the planned core is complete. Remaining options are the voice milestones M7 and M8, or preparing for real ads: real offer and assets, hosting ([ADR 0007](docs/adr/0007-portfolio-demo.md) lists the gaps), real email and Meta conversion tracking. A pilot needs a business and its permission. No implementation blockers.
 

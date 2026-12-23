@@ -79,4 +79,10 @@ test("setter books only with agreement and sees a worker receipt", async ({ page
       { timeout: 15000 },
     )
     .toBe(true);
+  const pipeline = page.locator("optgroup[label=Pipeline] option");
+  await expect(pipeline).toHaveText(["Move to Won", "Move to Lost"]);
+  await change(page, "stage|lost");
+  await expect(page.locator("header").filter({ hasText: "Lost" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Discovery meeting" })).toHaveCount(0);
+  await expect(page.getByText("Call booked → Lost")).toBeVisible();
 });

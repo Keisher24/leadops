@@ -313,12 +313,22 @@ export async function change(
       if (["lost", "won", "disqualified"].includes(value)) patch.nextActionAt = null;
       if (l.stage === "booked") {
         const [current] = await tx
-          .select({ start: booking.startsAt })
+          .select({ id: booking.id, start: booking.startsAt })
           .from(booking)
           .where(and(eq(booking.workspaceId, a.workspaceId), eq(booking.leadId, id)))
           .orderBy(desc(booking.leadVersion))
           .limit(1);
-        if (current && +current.start > Date.now()) return false;
+        if (current && +current.start > Date.now()) {
+          // Before the meeting only a decision can be recorded, not attendance.
+          if (value !== "won" && value !== "lost") return false;
+          if (value === "lost") {
+            // Free the time for someone else. The history keeps what was booked.
+            await tx
+              .delete(booking)
+              .where(and(eq(booking.workspaceId, a.workspaceId), eq(booking.id, current.id)));
+            details.released = current.start.toISOString();
+          }
+        }
       }
       patch.stage = value as PipelineStage;
       details.from = l.stage;

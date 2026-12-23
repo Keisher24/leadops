@@ -1,76 +1,76 @@
 WEBVTT
 
-00:00:00.025 --> 00:00:05.080
+00:00:00.035 --> 00:00:05.060
 LeadOps shows a small team who to call first, and why.
 
-00:00:05.080 --> 00:00:12.387
+00:00:05.060 --> 00:00:12.369
 Someone clicks an ad and lands here. The link's tags say which campaign sent them.
 
-00:00:12.387 --> 00:00:22.219
+00:00:12.369 --> 00:00:22.247
 The offer is a free guide. To get it, they answer a few questions.
 
-00:00:22.219 --> 00:00:28.426
+00:00:22.247 --> 00:00:28.458
 The questions cover fit, budget, timing and who decides.
 
-00:00:28.426 --> 00:00:35.943
+00:00:28.458 --> 00:00:35.974
 They can also explain the problem in their own words.
 
-00:00:35.943 --> 00:00:39.193
+00:00:35.974 --> 00:00:39.224
 Follow-up is their choice. Nothing is ticked for them.
 
-00:00:39.193 --> 00:00:42.362
+00:00:39.224 --> 00:00:42.396
 They check their answers and send.
 
-00:00:42.362 --> 00:00:47.199
+00:00:42.396 --> 00:00:47.221
 The lead is saved before this page appears. The guide email is simulated.
 
-00:00:47.199 --> 00:00:51.637
+00:00:47.221 --> 00:00:51.649
 Now the sales team's side. Jamie is already at the top of the list.
 
-00:00:51.637 --> 00:00:56.370
+00:00:51.649 --> 00:00:56.404
 Hot puts the best leads first, ranked by their answers.
 
-00:00:56.370 --> 00:01:01.373
+00:00:56.404 --> 00:01:01.406
 Every point is explained. Fixed rules set the score, so the same answers always score the same.
 
-00:01:01.373 --> 00:01:06.722
+00:01:01.406 --> 00:01:06.765
 Text review only adds points when it can quote the person's own words.
 
-00:01:06.722 --> 00:01:11.708
+00:01:06.765 --> 00:01:11.757
 Compare Jordan: urgent and ready, but the budget is below what this business needs.
 
-00:01:11.708 --> 00:01:16.724
+00:01:11.757 --> 00:01:16.768
 Casey isn't sure about budget. The system asks a person to check instead of guessing.
 
-00:01:16.724 --> 00:01:20.892
+00:01:16.768 --> 00:01:20.955
 Back to Jamie. The setter calls and logs the outcome.
 
-00:01:20.892 --> 00:01:26.833
+00:01:20.955 --> 00:01:26.776
 Then books a time. It won't book unless the setter confirms Jamie agreed.
 
-00:01:26.833 --> 00:01:31.835
+00:01:26.776 --> 00:01:31.896
 Booked. Two people can't take the same slot, and every step is kept in the history.
 
-00:01:31.835 --> 00:01:36.863
+00:01:31.896 --> 00:01:36.939
 What if something breaks? Here the background worker was stopped, and the dashboard says so.
 
-00:01:36.863 --> 00:01:41.868
+00:01:36.939 --> 00:01:41.944
 Meanwhile, Meta sent a new lead, twice. It isn't in the list yet, but it's stored safely.
 
-00:01:41.868 --> 00:01:42.572
+00:01:41.944 --> 00:01:42.650
 The worker starts again...
 
-00:01:42.572 --> 00:01:48.014
+00:01:42.650 --> 00:01:48.117
 ...and the lead appears. Sent twice, saved once.
 
-00:01:48.014 --> 00:01:54.402
+00:01:48.117 --> 00:01:54.513
 The dashboard follows leads from visit to sale, and shows the counts behind every rate.
 
-00:01:54.402 --> 00:01:59.437
+00:01:54.513 --> 00:01:59.559
 It also shows how fast the team responds and which campaigns bring in customers.
 
-00:01:59.437 --> 00:02:07.471
+00:01:59.559 --> 00:02:07.585
 Automated tests cover it, and load runs on one laptop met their targets.
 
-00:02:07.471 --> 00:02:14.474
+00:02:07.585 --> 00:02:14.587
 It's a working demo. A pilot with a real business comes next.

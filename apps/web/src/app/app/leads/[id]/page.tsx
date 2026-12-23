@@ -226,7 +226,7 @@ export default async function Page({
                     )}
                     <optgroup label="Pipeline">
                       {(l.stage === "booked" && r.appointment && +r.appointment.startsAt > Date.now()
-                        ? []
+                        ? (["won", "lost"] as const)
                         : transitions[l.stage].filter(
                             (t) => !["verified_qualified", "disqualified", "attended", "nurture"].includes(t),
                           )

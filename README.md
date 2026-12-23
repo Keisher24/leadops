@@ -66,7 +66,7 @@ To simulate a Meta lead, run `pnpm meta:fixture` in a second window. `pnpm db:re
 
 | Check | Result |
 |---|---|
-| Automated tests | 146 unit, 94 database, 48 browser, run in CI |
+| Automated tests | 146 unit, 95 database, 48 browser, run in CI |
 | 10,000 submissions at 20 per second | 95% answered within 21 ms, none lost |
 | 20 users on a list of 101,352 leads | 95% of requests within 174 ms |
 | 10,000 jobs, worker killed partway | Each guide sent once |
