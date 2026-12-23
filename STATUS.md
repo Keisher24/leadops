@@ -1,6 +1,6 @@
 # Implementation status
 
-As of 2026-12-22, M2 merged through [PR #2](https://github.com/Keisher24/leadops/pull/2) at ceeea73. M3 merged at ac36f71 and main CI passed in run 50884684146. M4 merged at c59fd80 and main CI passed in run 50898068087. M5 merged at 1b91d77 and main CI passed in run 50978674405. M6 merged at dd1389f and main CI passed in run 51169004943. M9 is on `feat/m9-portfolio-demo`.
+As of 2026-12-22, M2 merged through [PR #2](https://github.com/Keisher24/leadops/pull/2) at ceeea73. M3 merged at ac36f71 and main CI passed in run 50884684146. M4 merged at c59fd80 and main CI passed in run 50898068087. M5 merged at 1b91d77 and main CI passed in run 50978674405. M6 merged at dd1389f and main CI passed in run 51169004943. M9 is on `feat/m9-portfolio-demo` ([PR #7](https://github.com/Keisher24/leadops/pull/7)).
 
 | Milestone | State | Evidence |
 |---|---|---|
@@ -13,7 +13,7 @@ As of 2026-12-22, M2 merged through [PR #2](https://github.com/Keisher24/leadops
 | M6 — Meta integration fixtures, analytics and core scale verification | [PR #6](https://github.com/Keisher24/leadops/pull/6) merged (dd1389f) | [Results](docs/results/M6.md) · [ADR](docs/adr/0006-core-operations.md) · [Runbook](docs/RUNBOOK.md) |
 | M7 — optional voice setter simulator and adapter | Optional, not started | — |
 | M8 — optional voice receptionist simulator and adapter | Optional, not started | — |
-| M9 — portfolio delivery and pilot | Demo ready for review on `feat/m9-portfolio-demo`. Pilot not started | [Results](docs/results/M9.md) · [Demo script](docs/DEMO.md) · [ADR](docs/adr/0007-portfolio-demo.md) |
+| M9 — portfolio delivery and pilot | [PR #7](https://github.com/Keisher24/leadops/pull/7) ready for review. Pilot not started | [Results](docs/results/M9.md) · [Demo script](docs/DEMO.md) · [ADR](docs/adr/0007-portfolio-demo.md) |
 
 ## M2 — completed tasks
 
