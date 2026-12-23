@@ -27,7 +27,7 @@ async function change(page: Page, value: string) {
 test("no answer creates a callback and opt-out removes outreach controls", async ({ page }) => {
   await openLead(page);
   await page.getByLabel("Task or call outcome").selectOption("no_answer");
-  await page.getByLabel("Next follow-up in").fill("2099-06-12T13:00");
+  await page.getByLabel(/^Next follow-up/).fill("2099-06-12T13:00");
   await page.getByLabel("Outcome or next step").fill("Call again after lunch");
   await page.getByRole("button", { name: "Save follow-up" }).click();
   await expect(page.getByText(/Due .*1:00 PM/)).toBeVisible();
@@ -85,4 +85,24 @@ test("setter books only with agreement and sees a worker receipt", async ({ page
   await expect(page.locator("header").filter({ hasText: "Lost" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Discovery meeting" })).toHaveCount(0);
   await expect(page.getByText("Call booked → Lost")).toBeVisible();
+});
+test.describe("staff in another time zone", () => {
+  test.use({ timezoneId: "America/Los_Angeles" });
+  test("sees their own clock beside the lead's and can correct the lead's zone", async ({ page }) => {
+    await openLead(page);
+    await expect(page.locator("header").filter({ hasText: "Central (Chicago)" })).toBeVisible();
+    await change(page, "timezone|America/Toronto");
+    await expect(page.getByText("Time zone: Central (Chicago) → Eastern (Toronto, Montreal)")).toBeVisible();
+    await change(page, "stage|contacted");
+    const slots = page.getByLabel("Available times");
+    const nine = slots.locator("option", { hasText: /9:00 AM E[SD]T/ }).first();
+    await expect(nine).toHaveText(/\(yours: \w{3} 6:00 AM P[SD]T\)/);
+    await slots.selectOption((await nine.getAttribute("value")) ?? "");
+    await expect(page.getByText(/^Your time: \w{3} 6:00 AM P[SD]T$/)).toBeVisible();
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Book simulated meeting" }).click();
+    await expect(page.getByText(/^Your time: \w{3} 6:00 AM P[SD]T$/)).toBeVisible();
+    await change(page, "stage|lost");
+    await expect(page.locator("header").filter({ hasText: "Lost" })).toBeVisible();
+  });
 });

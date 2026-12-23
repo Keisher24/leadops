@@ -31,6 +31,12 @@ describe("staff-facing labels", () => {
     expect(text({ timezone: "America/Mexico_City" })).toEqual(["America/Mexico City"]);
   });
 
+  it("describes a time zone change in words", () => {
+    const change = { field: "timezone", from: null, to: "America/Vancouver" };
+    expect(eventLabel("timezone")).toBe("Time zone set");
+    expect(eventChange("timezone", change)).toBe("Time zone: Pacific (Vancouver)");
+  });
+
   it("says when no permission was given and keeps values the form does not know", () => {
     expect(answerRows({ contact_permissions: [] })[0]?.text).toBe("Nothing");
     expect(answerRows({ business_budget: "9_new_band" })[0]?.text).toBe("9_new_band");

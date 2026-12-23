@@ -1,10 +1,31 @@
 import { allowsTask, available, type detail, outcomes, type Staff } from "@leadops/db";
-import { can, canBook, eventLabel } from "@leadops/domain";
+import {
+  can,
+  canBook,
+  eventLabel,
+  TIME_ZONE_COUNTRIES,
+  timeZoneGroups,
+  timeZoneLabel,
+} from "@leadops/domain";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { moment } from "@/lib/format";
+import { moment, wallClock } from "@/lib/format";
 import { getDb } from "@/lib/server/db";
-import { work } from "../../actions";
+import { update, work } from "../../actions";
+import { SlotSelect, YourTime } from "./your-time";
+
+/** Options for the lead's time zone. Values are actions for `update`. */
+export function TimeZoneOptions({ prefix = "" }: { prefix?: string }) {
+  return timeZoneGroups(TIME_ZONE_COUNTRIES).map((g) => (
+    <optgroup key={g.name} label={`${prefix}${g.name}`}>
+      {g.zones.map((z) => (
+        <option key={z.value} value={`timezone|${z.value}`}>
+          {z.label}
+        </option>
+      ))}
+    </optgroup>
+  ));
+}
 
 export async function WorkPanel({
   actor,
@@ -27,7 +48,8 @@ export async function WorkPanel({
           <>
             <p className="font-medium text-primary">Confirmed · simulated</p>
             <p className="mt-2">{moment(b.startsAt, b.timeZone)} · 30 min</p>
-            <p>{b.timeZone.replaceAll("_", " ")}</p>
+            <p>{timeZoneLabel(b.timeZone)}</p>
+            <YourTime at={b.startsAt.toISOString()} clock={wallClock(b.startsAt, b.timeZone)} />
             {upcoming && l.stage === "booked" && (
               <p className="mt-2 text-xs text-muted-foreground">
                 Decided early? Under Update lead, move them to Won or Lost. Lost frees this time. Record a
@@ -47,6 +69,37 @@ export async function WorkPanel({
     );
   }
   if (!allowsTask(l.stage) && !finishedMeeting) return null;
+  if (row.permission && !zone && write)
+    return (
+      <section>
+        <h2>Add their time zone</h2>
+        <p className="mb-3 text-muted-foreground">
+          Follow-ups and meetings use the lead’s clock. Ask where they are, then add it here.
+        </p>
+        <form action={update.bind(null, l.id, l.version)} className="grid min-w-0 gap-3">
+          <label>
+            Lead’s time zone
+            <select required name="action" defaultValue="" className={select}>
+              <option value="" disabled>
+                Choose a time zone
+              </option>
+              <TimeZoneOptions />
+            </select>
+          </label>
+          <label htmlFor="zone-note">
+            How do you know?
+            <Input
+              id="zone-note"
+              required
+              name="note"
+              maxLength={1000}
+              className="mt-1 border-muted-foreground"
+            />
+          </label>
+          <Button type="submit">Save time zone</Button>
+        </form>
+      </section>
+    );
   if (!row.permission || !zone)
     return (
       <section>
@@ -57,8 +110,8 @@ export async function WorkPanel({
             : c.identityConflict
               ? "Resolve the identity conflict before follow-up."
               : !row.permission
-                ? "Human follow-up permission is required."
-                : "A confirmed time zone is required."}
+                ? "This lead has not agreed to be contacted, so calls and bookings are off. They can agree by sending the landing page form."
+                : "Their time zone is missing."}
         </p>
       </section>
     );
@@ -69,25 +122,17 @@ export async function WorkPanel({
       {write && canBook(l.stage) && (
         <section>
           <h2>Book discovery meeting</h2>
-          <p className="mb-3 text-muted-foreground">
-            Simulated calendar · 30 min · {zone.replaceAll("_", " ")}
-          </p>
+          <p className="mb-3 text-muted-foreground">Simulated calendar · 30 min · {timeZoneLabel(zone)}</p>
           {slots.length ? (
             <form action={submit} className="grid min-w-0 gap-3">
               <input type="hidden" name="operation" value="reserve" />
-              <label className="min-w-0">
-                Available times
-                <select required name="slot" defaultValue="" className={select}>
-                  <option value="" disabled>
-                    Choose a time
-                  </option>
-                  {slots.map((s) => (
-                    <option key={s.slotId} value={s.slotId}>
-                      {moment(new Date(s.startUtc), zone)}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <SlotSelect
+                slots={slots.map(({ slotId, startUtc }) => {
+                  const start = new Date(startUtc);
+                  return { slotId, startUtc, label: moment(start, zone), clock: wallClock(start, zone) };
+                })}
+                className={select}
+              />
               <label className="flex items-start gap-2">
                 <input
                   type="checkbox"
@@ -107,10 +152,14 @@ export async function WorkPanel({
       )}
       <section>
         <h2>Follow-up</h2>
-        <p className="mb-3 text-muted-foreground">
-          {l.nextActionAt ? `Due ${moment(l.nextActionAt, zone)}` : "No open task"} ·{" "}
-          {zone.replaceAll("_", " ")}
-        </p>
+        <div className="mb-3 text-muted-foreground">
+          <p>
+            {l.nextActionAt ? `Due ${moment(l.nextActionAt, zone)}` : "No open task"} · {timeZoneLabel(zone)}
+          </p>
+          {l.nextActionAt && (
+            <YourTime at={l.nextActionAt.toISOString()} clock={wallClock(l.nextActionAt, zone)} />
+          )}
+        </div>
         {write && (
           <form action={submit} className="grid min-w-0 gap-3">
             <label>
@@ -126,7 +175,7 @@ export async function WorkPanel({
               </select>
             </label>
             <label htmlFor="when" className="min-w-0">
-              Next follow-up in {zone.replaceAll("_", " ")}
+              Next follow-up, on the lead’s clock: {timeZoneLabel(zone)}
               <Input
                 id="when"
                 type="datetime-local"

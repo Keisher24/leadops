@@ -1,6 +1,6 @@
 # Implementation status
 
-As of 2026-12-22, M2 merged through [PR #2](https://github.com/Keisher24/leadops/pull/2) at ceeea73. M3 merged at ac36f71 and main CI passed in run 50884684146. M4 merged at c59fd80 and main CI passed in run 50898068087. M5 merged at 1b91d77 and main CI passed in run 50978674405. M6 merged at dd1389f and main CI passed in run 51169004943. M9 is on `feat/m9-portfolio-demo` ([PR #7](https://github.com/Keisher24/leadops/pull/7)).
+As of 2026-12-22, M2 merged through [PR #2](https://github.com/Keisher24/leadops/pull/2) at ceeea73. M3 merged at ac36f71 and main CI passed in run 50884684146. M4 merged at c59fd80 and main CI passed in run 50898068087. M5 merged at 1b91d77 and main CI passed in run 50978674405. M6 merged at dd1389f and main CI passed in run 51169004943. M9 merged at 5d7278b and main CI passed in run 51219852620. Lead time zones are on `feat/lead-time-zones`.
 
 | Milestone | State | Evidence |
 |---|---|---|
@@ -13,7 +13,7 @@ As of 2026-12-22, M2 merged through [PR #2](https://github.com/Keisher24/leadops
 | M6 — Meta integration fixtures, analytics and core scale verification | [PR #6](https://github.com/Keisher24/leadops/pull/6) merged (dd1389f) | [Results](docs/results/M6.md) · [ADR](docs/adr/0006-core-operations.md) · [Runbook](docs/RUNBOOK.md) |
 | M7 — optional voice setter simulator and adapter | Optional, not started | — |
 | M8 — optional voice receptionist simulator and adapter | Optional, not started | — |
-| M9 — portfolio delivery and pilot | [PR #7](https://github.com/Keisher24/leadops/pull/7) ready for review. Pilot not started | [Results](docs/results/M9.md) · [Demo script](docs/DEMO.md) · [ADR](docs/adr/0007-portfolio-demo.md) · [Form choices](docs/adr/0008-form-choices.md) |
+| M9 — portfolio delivery and pilot | [PR #7](https://github.com/Keisher24/leadops/pull/7) merged (5d7278b). Pilot not started | [Results](docs/results/M9.md) · [Demo script](docs/DEMO.md) · [ADR](docs/adr/0007-portfolio-demo.md) · [Form choices](docs/adr/0008-form-choices.md) |
 
 ## M2 — completed tasks
 
@@ -129,7 +129,9 @@ Signed Meta lead webhooks with fixtures, background CSV import with column match
 
 A recorded demo, a live script, a shorter README with a system diagram, design decisions and a hosting decision are ready. `pnpm env:setup` creates local secrets. Lead pages now use plain wording, list filters live in the URL and demo leads have a staff history. After owner testing, the form takes several goals and offers only Canadian and US time zones. Booked leads can be marked Won or Lost before the meeting, and Lost frees the time. No migrations. Existing databases need `pnpm db:reset` to get the new form and demo data. Local checks passed (146 unit, 95 database, 48 browser, build and both evals). A clean install following the README worked.
 
-Next: owner review of the M9 PR. After that the planned core is complete. Remaining options are the voice milestones M7 and M8, or preparing for real ads: real offer and assets, hosting ([ADR 0007](docs/adr/0007-portfolio-demo.md) lists the gaps), real email and Meta conversion tracking. A pilot needs a business and its permission. No implementation blockers.
+Follow-up on `feat/lead-time-zones`: staff can set or correct a lead's time zone, and bookings and follow-ups show the staff member's clock beside the lead's. No migration. Local checks passed (147 unit, 96 database, 49 browser and build). The demo video was not remade for this.
+
+Next: owner review of that PR. The planned core is complete. Leads added by hand or CSV have no contact permission, and staff cannot record one yet. Remaining options are the voice milestones M7 and M8, or preparing for real ads: real offer and assets, hosting ([ADR 0007](docs/adr/0007-portfolio-demo.md) lists the gaps), real email and Meta conversion tracking. A pilot needs a business and its permission. No implementation blockers.
 
 ## Blockers / owner inputs pending
 

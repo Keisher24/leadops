@@ -7,6 +7,7 @@ import {
   evidenceStrength,
   fields,
   intakeSchema,
+  isOfferedTimeZone,
   model,
   PAIN_RATINGS,
   PIPELINE_STAGES,
@@ -378,6 +379,16 @@ export async function change(
       details.field = key;
       details.from = l.verified[key] ?? null;
       details.to = v;
+    } else if (kind === "timezone") {
+      if (!isOfferedTimeZone(value)) return false;
+      const person = and(eq(contact.workspaceId, a.workspaceId), eq(contact.id, l.contactId));
+      const [current] = await tx.select({ zone: contact.timeZone }).from(contact).where(person).for("update");
+      if (!current || current.zone === value) return false;
+      // Meetings and follow-ups are stored in UTC, so they keep their moment.
+      await tx.update(contact).set({ timeZone: value, updatedAt: new Date() }).where(person);
+      details.field = "timezone";
+      details.from = current.zone;
+      details.to = value;
     } else if (kind === "suppress") {
       patch.nextActionAt = null;
       await tx
