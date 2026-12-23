@@ -37,6 +37,7 @@ import {
   policyVersion,
   submission,
   user,
+  workspace,
 } from "../schema";
 
 export type Staff = { workspaceId: string; userId: string; role: Role };
@@ -216,9 +217,18 @@ export async function queue(db: Database, a: Staff, view = "", search = "", page
 export async function detail(db: Database, a: Staff, id: string) {
   if (!can(a.role, "leads.read") || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) return;
   const [row] = await db
-    .select({ l: lead, c: contact, permission, segment, campaign: campaign.name, owner: user.name })
+    .select({
+      l: lead,
+      c: contact,
+      permission,
+      segment,
+      campaign: campaign.name,
+      owner: user.name,
+      zone: workspace.timeZone,
+    })
     .from(lead)
     .innerJoin(contact, eq(contact.id, lead.contactId))
+    .innerJoin(workspace, eq(workspace.id, lead.workspaceId))
     .leftJoin(campaign, eq(campaign.id, lead.campaignId))
     .leftJoin(user, eq(user.id, lead.assignedUserId))
     .where(scope(a.workspaceId, id));

@@ -305,17 +305,21 @@ export function generateSeedLeads(count: number, seed = 20261219): SeedLead[] {
     if (rng() < 0.7) consents.push("human_follow_up");
     if (rng() < 0.3) consents.push("ai_calls");
     if (rng() < 0.4) consents.push("marketing_email");
+    const timeZone = pick(rng, ZONES);
+    const stage = weighted(rng, STAGES);
+    // Staff only contact people who agreed, so a worked lead must have that permission.
+    if (stage !== "new" && !consents.includes("human_follow_up")) consents.push("human_follow_up");
     leads.push({
       fullName: `${first} ${last}`,
       // Index suffix keeps emails unique within the workspace.
       email: `${slug(first)}.${slug(last)}.${i}@${slug(company.replace(" (demo)", "")).replace(/\./g, "-")}.example.test`,
       phoneE164: hasPhone ? `+1555555${String(100 + (i % 100)).padStart(4, "0")}` : null,
       company,
-      timeZone: pick(rng, ZONES),
-      stage: weighted(rng, STAGES),
+      timeZone,
+      stage,
       consents,
       attribution: pick(rng, SOURCES),
-      ageMinutes: Math.floor(rng() * 30 * 24 * 60),
+      ageMinutes: Math.floor(rng() * 29 * 24 * 60),
       answers: {
         operating_status: weighted(rng, [
           ["active", 80],
@@ -335,4 +339,55 @@ export function generateSeedLeads(count: number, seed = 20261219): SeedLead[] {
     });
   }
   return leads;
+}
+
+export interface SeedEvent {
+  type: string;
+  note: string;
+  from: PipelineStage;
+  to: PipelineStage;
+  /** Minutes after the lead arrived. */
+  afterMinutes: number;
+}
+
+const ANSWERED: Omit<SeedEvent, "afterMinutes"> = {
+  type: "answered",
+  note: "Talked through their goals and current ads.",
+  from: "new",
+  to: "contacted",
+};
+const BOOKED: Omit<SeedEvent, "afterMinutes"> = {
+  type: "booked",
+  note: "Agreed to a 30-minute discovery call.",
+  from: "contacted",
+  to: "booked",
+};
+const move = (from: PipelineStage, to: PipelineStage, note: string) => ({ type: "stage", from, to, note });
+const ATTENDED = move("booked", "attended", "Joined the call on time.");
+const STEPS: Record<PipelineStage, Array<Omit<SeedEvent, "afterMinutes">>> = {
+  new: [],
+  attempting_contact: [
+    { type: "no_answer", note: "Rang out. Try again tomorrow.", from: "new", to: "attempting_contact" },
+  ],
+  contacted: [ANSWERED],
+  verified_qualified: [
+    ANSWERED,
+    move("contacted", "verified_qualified", "Budget and start date confirmed by phone."),
+  ],
+  booked: [ANSWERED, BOOKED],
+  attended: [ANSWERED, BOOKED, ATTENDED],
+  won: [ANSWERED, BOOKED, ATTENDED, move("attended", "won", "Signed the starter package.")],
+  lost: [ANSWERED, move("contacted", "lost", "Chose another agency.")],
+  disqualified: [ANSWERED, move("contacted", "disqualified", "Needs a service we do not offer.")],
+  nurture: [ANSWERED],
+  no_show: [ANSWERED, BOOKED, move("booked", "no_show", "Did not join. Offer a new time.")],
+};
+
+/** Synthetic staff history that explains how a seeded lead reached its stage. */
+export function seedHistory(lead: Pick<SeedLead, "stage" | "ageMinutes">, index: number): SeedEvent[] {
+  const steps = STEPS[lead.stage];
+  // First contact within 8 minutes to 4 hours; later steps spread over up to six days.
+  const first = Math.min(8 + ((index * 53) % 232), lead.ageMinutes * 0.3);
+  const span = Math.min(lead.ageMinutes * 0.9, 6 * 24 * 60) - first;
+  return steps.map((step, i) => ({ ...step, afterMinutes: first + (span * i) / steps.length }));
 }

@@ -6,6 +6,7 @@ export * from "./default-form";
 export * from "./enrichment";
 export * from "./form-schema";
 export * from "./jobs";
+export * from "./labels";
 export * from "./lead-magnet";
 export * from "./phone";
 export * from "./policy";

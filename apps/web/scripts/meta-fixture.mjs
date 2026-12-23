@@ -5,7 +5,7 @@ import { createHmac } from "node:crypto";
 const base = process.env.APP_URL || "http://localhost:3000";
 if (!["localhost", "127.0.0.1"].includes(new URL(base).hostname)) throw new Error("Local APP_URL only");
 const secret = process.env.META_APP_SECRET;
-if (!secret) throw new Error("Set META_APP_SECRET and META_VERIFY_TOKEN in .env, then restart the app");
+if (!secret) throw new Error('Run "pnpm env:setup", then restart the app');
 const leadId = process.argv.slice(2).find((a) => a !== "--") ?? `900001${Date.now()}`;
 const value = {
   leadgen_id: leadId,
@@ -24,7 +24,11 @@ const response = await fetch(new URL("/api/v1/webhooks/meta", base), {
     "X-Hub-Signature-256": `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`,
   },
   body,
-});
+}).catch(() => null);
+if (!response) {
+  console.error(`Nothing answered at ${base}. Start the app with "pnpm dev" in another window first.`);
+  process.exit(1);
+}
 console.log(response.status, await response.text());
 console.log(`Search Leads for meta.${leadId}@native.example.test`);
 if (!response.ok) process.exitCode = 1;
