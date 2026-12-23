@@ -10,6 +10,7 @@
     "node": ">=22.12.0"
   },
   "scripts": {
+    "env:setup": "node scripts/setup-env.mjs",
     "dev": "pnpm --parallel --filter @leadops/web --filter @leadops/worker dev",
     "dev:web": "pnpm --filter @leadops/web dev",
     "dev:worker": "pnpm --filter @leadops/worker dev",
@@ -25,6 +26,7 @@
     "benchmark:crm": "pnpm --filter @leadops/load exec tsx src/crm.ts",
     "benchmark:worker": "pnpm --filter @leadops/load exec tsx src/worker.ts",
     "benchmark:soak": "pnpm --filter @leadops/load exec tsx src/soak.ts",
+    "demo:record": "node apps/web/demo/record.mjs",
     "meta:fixture": "node --env-file-if-exists=.env apps/web/scripts/meta-fixture.mjs",
     "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
