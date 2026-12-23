@@ -14,6 +14,7 @@ import { ScrollRegion } from "@/components/scroll-region";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { relative } from "@/lib/format";
 import { resolveActor } from "@/lib/server/actor";
 import { getDb } from "@/lib/server/db";
 import { env } from "@/lib/server/env";
@@ -24,15 +25,6 @@ export const metadata: Metadata = { title: "Overview" };
 export const dynamic = "force-dynamic";
 
 const number = new Intl.NumberFormat("en-US");
-
-function relative(date: Date | null, now: Date): string {
-  if (!date) return "never";
-  const seconds = Math.round((now.getTime() - date.getTime()) / 1000);
-  if (seconds < 60) return `${seconds}s ago`;
-  if (seconds < 3600) return `${Math.round(seconds / 60)}m ago`;
-  if (seconds < 86_400) return `${Math.round(seconds / 3600)}h ago`;
-  return `${Math.round(seconds / 86_400)}d ago`;
-}
 
 export default async function OverviewPage() {
   const { actor } = await resolveActor();
@@ -60,7 +52,7 @@ export default async function OverviewPage() {
     { label: "Total leads", value: overview.totalLeads, hint: "All stages" },
     { label: "New and unassigned", value: overview.unassignedNewLeads, hint: "Waiting for a setter" },
     { label: "Submitted in 7 days", value: overview.leadsLast7Days, hint: "By submission time" },
-    { label: "Booked", value: overview.leadsByStage.booked ?? 0, hint: "Stage = booked" },
+    { label: "Calls booked", value: overview.leadsByStage.booked ?? 0, hint: "Waiting to happen" },
   ];
 
   return (
@@ -94,7 +86,7 @@ export default async function OverviewPage() {
         ))}
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Card>
           <CardHeader>
             <CardTitle>Pipeline by stage</CardTitle>

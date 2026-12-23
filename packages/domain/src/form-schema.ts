@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TIME_ZONE_COUNTRIES } from "./time-zones";
 
 /**
  * Versioned intake form definition. Published versions are immutable (enforced in the
@@ -46,10 +47,22 @@ export const questionSchema = z.discriminatedUnion("type", [
   }),
   z.object({ ...baseQuestion, type: z.literal("email") }),
   z.object({ ...baseQuestion, type: z.literal("phone") }),
-  z.object({ ...baseQuestion, type: z.literal("timezone") }),
+  z.object({
+    ...baseQuestion,
+    type: z.literal("timezone"),
+    /** Limits the choices to these countries. Forms without it accept any time zone. */
+    countries: z.array(z.enum(TIME_ZONE_COUNTRIES)).min(1).optional(),
+  }),
   z.object({
     ...baseQuestion,
     type: z.literal("single_select"),
+    options: z.array(selectOptionSchema).min(2).max(30),
+    allowOther: z.boolean().optional(),
+  }),
+  /** Choose one or more. Stored as a list, even for a single choice. */
+  z.object({
+    ...baseQuestion,
+    type: z.literal("multi_select"),
     options: z.array(selectOptionSchema).min(2).max(30),
     allowOther: z.boolean().optional(),
   }),
@@ -66,6 +79,9 @@ export const questionSchema = z.discriminatedUnion("type", [
 
 export type Question = z.infer<typeof questionSchema>;
 export type QuestionType = Question["type"];
+export type SelectQuestion = Extract<Question, { type: "single_select" | "multi_select" }>;
+export const isSelect = (q: Question | undefined): q is SelectQuestion =>
+  q?.type === "single_select" || q?.type === "multi_select";
 
 export const formDefinitionSchema = z
   .object({
@@ -82,7 +98,7 @@ export const formDefinitionSchema = z
     for (const q of form.questions) {
       if (ids.has(q.id)) ctx.addIssue({ code: "custom", message: `duplicate question id ${q.id}` });
       ids.add(q.id);
-      if (q.type === "single_select") {
+      if (isSelect(q)) {
         const values = q.options.map((o) => o.value);
         if (new Set(values).size !== values.length) {
           ctx.addIssue({ code: "custom", message: `duplicate option value in ${q.id}` });
@@ -124,5 +140,5 @@ export function getQuestion(form: FormDefinition, questionId: string): Question 
 
 export function selectOptionValues(form: FormDefinition, questionId: string): string[] {
   const q = getQuestion(form, questionId);
-  return q?.type === "single_select" ? q.options.map((o) => o.value) : [];
+  return isSelect(q) ? q.options.map((o) => o.value) : [];
 }

@@ -48,3 +48,13 @@ it("gives credit for partial fit, a small declared budget and verified mild impa
   expect(qualify(DEFAULT_POLICY, base, { impact: "0" }).unknown).not.toContain("impact");
   expect(qualify(DEFAULT_POLICY, base).unknown).toContain("impact");
 });
+
+it("scores several goals the same as one relevant goal", () => {
+  const goals = (primary_goal: unknown) => qualify(DEFAULT_POLICY, { ...base, primary_goal });
+  const one = goals("more_qualified_leads");
+  expect(goals(["more_qualified_leads"])).toEqual(one);
+  expect(goals(["more_qualified_leads", "launch_campaigns", "other"])).toEqual(one);
+  expect(goals(["other"])).toEqual(goals("other"));
+  expect(goals(["other"])).toMatchObject({ segment: "review" });
+  expect(goals([])).toMatchObject({ segment: "review" });
+});

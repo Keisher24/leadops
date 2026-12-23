@@ -1,44 +1,56 @@
 "use client";
-import { fields, type PipelineStage, SALES_STAGES, STAGE_LABELS, salesStage } from "@leadops/domain";
+import type { queue } from "@leadops/db";
+import {
+  fields,
+  type PipelineStage,
+  SALES_STAGES,
+  SEGMENT_LABELS,
+  STAGE_LABELS,
+  salesStage,
+  sourceLabel,
+} from "@leadops/domain";
+import type { Route } from "next";
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useTransition } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { find } from "../actions";
+import { moment, relative } from "@/lib/format";
+import { VIEWS } from "./views";
 
-const views = {
-  all: "All leads",
-  hot: "Hot",
-  review: "Needs review",
-
-  mine: "My leads",
-
-  due: "Follow-up due",
-};
 const label = (id: string, v?: string) =>
   fields.find((f) => f.id === id)?.options.find((o) => o.value === v)?.label ?? "Unknown";
+
 export function List({
-  initial,
+  rows,
+  total,
+  more,
+  filter,
+  q,
+  page,
+  lastPage,
   pipeline,
   write,
 }: {
-  initial: Awaited<ReturnType<typeof find>>;
+  rows: Awaited<ReturnType<typeof queue>>;
+  total: number;
+  more: boolean;
+  filter: string;
+  q: string;
+  page: number;
+  lastPage: boolean;
   pipeline: boolean;
   write: boolean;
 }) {
-  const [{ rows, total, more }, set] = useState(initial),
-    [page, go] = useState(0),
-    [query, search] = useState(""),
-    [filter, select] = useState(pipeline ? "attempting_contact" : "all");
+  const router = useRouter();
+  const path = usePathname();
   const [busy, start] = useTransition();
-  function load(next: string, n = 0, q = query) {
-    start(async () => {
-      set(await find(pipeline ? "" : next, q, n, pipeline ? next : ""));
-      go(n);
-      select(next);
-      search(q);
-    });
+  function load(next: string, n = 1, search = q) {
+    const params = new URLSearchParams({ [pipeline ? "stage" : "view"]: next });
+    if (search) params.set("q", search);
+    if (n > 1) params.set("page", String(n));
+    start(() => router.push(`${path}?${params}` as Route));
   }
   return (
     <>
@@ -54,7 +66,7 @@ export function List({
         )}
       </div>
       <div className="flex flex-wrap gap-1 border-b pb-3">
-        {(pipeline ? SALES_STAGES : Object.keys(views)).map((k) => (
+        {(pipeline ? SALES_STAGES : Object.keys(VIEWS)).map((k) => (
           <Button
             key={k}
             disabled={busy}
@@ -63,7 +75,7 @@ export function List({
             aria-pressed={filter === k}
             onClick={() => load(k)}
           >
-            {pipeline ? STAGE_LABELS[k as PipelineStage] : views[k as keyof typeof views]}
+            {pipeline ? STAGE_LABELS[k as PipelineStage] : VIEWS[k as keyof typeof VIEWS]}
           </Button>
         ))}
       </div>
@@ -71,10 +83,17 @@ export function List({
         className="flex max-w-lg gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          load(filter, 0, String(new FormData(e.currentTarget).get("q")).trim());
+          load(filter, 1, String(new FormData(e.currentTarget).get("q")).trim());
         }}
       >
-        <Input aria-label="Search leads" name="q" maxLength={120} placeholder="Name, company or email" />
+        <Input
+          key={q}
+          aria-label="Search leads"
+          name="q"
+          defaultValue={q}
+          maxLength={120}
+          placeholder="Name, company or email"
+        />
         <Button type="submit" disabled={busy}>
           Search
         </Button>
@@ -101,7 +120,7 @@ export function List({
                     {h}
                   </th>
                 ))}
-                <th className="w-20">Score</th>
+                <th className="w-20 p-4 text-right font-medium">Score</th>
               </tr>
             </thead>
             <tbody className="block divide-y lg:table-row-group">
@@ -115,11 +134,16 @@ export function List({
                       {c.fullName}
                     </Link>
                     <small>
-                      Arrived {new Date(l.createdAt).toISOString().slice(0, 16).replace("T", " ")} UTC ·{" "}
-                      {Math.max(0, Math.floor((Date.now() - Number(new Date(l.createdAt))) / 86400000))} days
-                      ago
+                      {c.company}
                       <br />
-                      {c.company} · {l.source.replaceAll("_", " ")}
+                      <time
+                        dateTime={l.createdAt.toISOString()}
+                        title={moment(l.createdAt, "UTC")}
+                        suppressHydrationWarning
+                      >
+                        {relative(l.createdAt)}
+                      </time>{" "}
+                      · {sourceLabel(l.source)}
                     </small>
                   </td>
                   <td>
@@ -128,7 +152,7 @@ export function List({
                   </td>
                   <td>
                     <Badge variant={segment === "qualified_now" ? "default" : "secondary"}>
-                      {segment.replaceAll("_", " ")}
+                      {SEGMENT_LABELS[segment]}
                     </Badge>
                     <small>
                       {c.identityConflict
@@ -148,15 +172,15 @@ export function List({
                   <td>
                     {c.suppressed ? "Suppressed" : permission ? "Permitted" : "No permission"}
                     {permission && l.nextActionAt ? (
-                      <small>
-                        Due {new Date(l.nextActionAt).toISOString().slice(0, 16).replace("T", " ")} UTC ·{" "}
-                        {nextNote}
+                      <small suppressHydrationWarning>
+                        Due {moment(l.nextActionAt, c.timeZone ?? "UTC")}
+                        {nextNote && ` · ${nextNote}`}
                       </small>
                     ) : (
                       <small>No follow-up planned</small>
                     )}
                   </td>
-                  <td className="font-semibold tabular-nums">
+                  <td className="font-semibold tabular-nums lg:text-right">
                     <span className="lg:hidden">Score </span>
                     {l.assessment?.score ?? "—"}
                   </td>
@@ -167,15 +191,11 @@ export function List({
         )}
       </div>
       <div className="flex items-center justify-end gap-3 text-sm">
-        <Button variant="outline" disabled={!page || busy} onClick={() => load(filter, page - 1)}>
+        <Button variant="outline" disabled={page <= 1 || busy} onClick={() => load(filter, page - 1)}>
           Previous
         </Button>
-        Page {page + 1}
-        <Button
-          variant="outline"
-          disabled={rows.length <= 20 || page >= 499 || busy}
-          onClick={() => load(filter, page + 1)}
-        >
+        <span>Page {page}</span>
+        <Button variant="outline" disabled={lastPage || busy} onClick={() => load(filter, page + 1)}>
           Next
         </Button>
       </div>

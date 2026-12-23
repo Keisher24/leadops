@@ -1,5 +1,12 @@
 import { parsePhoneNumberFromString } from "libphonenumber-js/min";
-import { CONSENT_PURPOSES, type ConsentPurpose, type FormDefinition, type Question } from "./form-schema";
+import {
+  CONSENT_PURPOSES,
+  type ConsentPurpose,
+  type FormDefinition,
+  isSelect,
+  type Question,
+} from "./form-schema";
+import { timeZoneGroups } from "./time-zones";
 
 /**
  * Server- and client-side answer validation driven by a published form version.
@@ -118,20 +125,29 @@ function validateQuestion(q: Question, raw: unknown, all: RawAnswers): FieldResu
     case "timezone": {
       if (typeof raw !== "string" || !isValidTimeZoneName(raw.trim()))
         return { ok: false, error: "Choose a valid time zone." };
-      return { ok: true, value: raw.trim() };
+      const zone = raw.trim();
+      if (q.countries && !timeZoneGroups(q.countries).some((g) => g.zones.some((z) => z.value === zone)))
+        return { ok: false, error: "Choose a time zone from the list." };
+      return { ok: true, value: zone };
     }
-    case "single_select": {
-      if (typeof raw !== "string" || !q.options.some((o) => o.value === raw)) {
-        return { ok: false, error: "Choose one of the options." };
+    case "single_select":
+    case "multi_select": {
+      const many = q.type === "multi_select";
+      // A lone value counts as a list of one, so older clients keep working.
+      const chosen: unknown[] = many && Array.isArray(raw) ? [...new Set(raw)] : [raw];
+      if (!chosen.every((v) => typeof v === "string" && q.options.some((o) => o.value === v))) {
+        return { ok: false, error: many ? "Choose from the options." : "Choose one of the options." };
       }
-      if (q.allowOther && raw === "other") {
+      // Form order, so the same choices are always stored the same way.
+      const value = many ? q.options.map((o) => o.value).filter((v) => chosen.includes(v)) : (raw as string);
+      if (q.allowOther && chosen.includes("other")) {
         const other = all[otherKey(q.id)];
         const text = typeof other === "string" ? cleanText(other) : "";
         if (!text) return { ok: false, error: "Tell us briefly what you have in mind." };
         if (text.length > 200) return { ok: false, error: "Use 200 characters or fewer." };
-        return { ok: true, value: raw, extra: [otherKey(q.id), text] };
+        return { ok: true, value, extra: [otherKey(q.id), text] };
       }
-      return { ok: true, value: raw };
+      return { ok: true, value };
     }
     case "consent": {
       if (raw === undefined || raw === null) return { ok: true, value: [] };
@@ -174,7 +190,7 @@ export function stepQuestionIds(form: FormDefinition, stepId: string): string[] 
 export function validateSubmission(form: FormDefinition, raw: RawAnswers): AnswerValidation {
   const errors: AnswerErrors = {};
   const known = new Set(form.questions.map((q) => q.id));
-  for (const q of form.questions) if (q.type === "single_select" && q.allowOther) known.add(otherKey(q.id));
+  for (const q of form.questions) if (isSelect(q) && q.allowOther) known.add(otherKey(q.id));
   for (const key of Object.keys(raw)) if (!known.has(key)) errors[key] = "Unknown question.";
 
   const answers: CleanAnswers = {};

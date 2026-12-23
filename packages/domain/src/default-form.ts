@@ -105,8 +105,9 @@ export const DEFAULT_FORM: FormDefinition = formDefinitionSchema.parse({
     },
     {
       id: "primary_goal",
-      type: "single_select",
-      label: "What is your main goal right now?",
+      type: "multi_select",
+      label: "What are your main goals right now?",
+      help: "Choose all that apply.",
       required: true,
       allowOther: true,
       options: [
@@ -145,6 +146,7 @@ export const DEFAULT_FORM: FormDefinition = formDefinitionSchema.parse({
       type: "timezone",
       label: "Your time zone",
       help: "We only contact you during reasonable hours in this time zone.",
+      countries: ["CA", "US"],
       required: true,
     },
     {

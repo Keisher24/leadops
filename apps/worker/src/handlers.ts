@@ -105,8 +105,9 @@ export function createHandlers(deps: HandlerDeps): HandlerRegistry {
       return { kind: "permanent", error: result.error };
     },
     "booking.confirm": async ({ bookingId }, ctx) => {
-      if (!ctx.workspaceId || !(await simulateConfirmation(ctx.db, ctx.workspaceId, bookingId)))
-        return { kind: "permanent", error: "booking_not_found" };
+      if (!ctx.workspaceId) return { kind: "permanent", error: "booking_not_found" };
+      // A missing booking was released when its lead was lost, so there is nothing to confirm.
+      await simulateConfirmation(ctx.db, ctx.workspaceId, bookingId);
       return { kind: "success" };
     },
     "lead.enrich": (payload, ctx) => enrich(payload, ctx, extractor),

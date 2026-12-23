@@ -1,36 +1,53 @@
 import { detail } from "@leadops/db";
 import {
+  answerLabel,
+  answerRows,
+  attributionRows,
   can,
+  eventChange,
+  eventDue,
+  eventLabel,
   FACTOR_LABELS,
   fields,
   followUps,
+  humanize,
   PAIN_RATINGS,
+  SEGMENT_LABELS,
   STAGE_LABELS,
   salesStage,
   segments,
+  sourceLabel,
   transitions,
 } from "@leadops/domain";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { moment } from "@/lib/format";
 import { authorizeRequest } from "@/lib/server/actor";
 import { getDb } from "@/lib/server/db";
 import { update } from "../../actions";
 import { WorkPanel } from "./work-panel";
 
-function facts(o: unknown) {
+function Rows({ rows }: { rows: Array<{ id: string; label: string; text: string }> }) {
   return (
     <dl className="divide-y">
-      {Object.entries(o ?? {}).map(([k, v]) => (
-        <div key={k} className="grid grid-cols-[2fr_3fr] gap-3 py-2">
-          <dt className="text-muted-foreground">{k.replaceAll("_", " ")}</dt>
-          <dd>{typeof v === "object" ? JSON.stringify(v) : String(v)}</dd>
+      {rows.map((r) => (
+        <div key={r.id} className="grid grid-cols-[2fr_3fr] gap-3 py-2">
+          <dt className="text-muted-foreground">{r.label}</dt>
+          <dd>{r.text}</dd>
         </div>
       ))}
     </dl>
   );
 }
+
+const ACTORS: Record<string, string> = {
+  prospect: "Prospect",
+  worker: "Automatic",
+  system: "Automatic",
+  user: "Staff",
+};
 export default async function Page({
   params,
   searchParams,
@@ -81,17 +98,18 @@ export default async function Page({
       <div className="grid gap-5 md:grid-cols-2">
         <div className="space-y-5">
           <section>
-            <h2 className="flex justify-between capitalize">
-              {segment.replaceAll("_", " ")} <span>{s?.score} / 100</span>
+            <h2 className="flex justify-between">
+              {SEGMENT_LABELS[segment]} <span>{s?.score} / 100</span>
             </h2>
             {c.identityConflict && <strong>Identity conflict · review required</strong>}
-            {l.overrideSegment && <p>Override recorded · {l.overrideSegment}</p>}
-            <p>
-              Rules · {s?.segment} · {s?.eligibility}
-            </p>
+            {l.overrideSegment && (
+              <p>
+                Priority set by staff. Rules say {s ? SEGMENT_LABELS[s.segment].toLowerCase() : "unknown"}.
+              </p>
+            )}
             <p>{s?.reason}</p>
             <p className="my-2 text-xs text-muted-foreground">
-              {s?.policy} · {s?.rubricRevision ?? "rubric-v1"}
+              Scored by rules: {s?.policy} · {s?.rubricRevision ?? "rubric-v1"}
             </p>
             {s && (
               <dl className="divide-y">
@@ -132,21 +150,19 @@ export default async function Page({
                 The total counts supported points. Unknown criteria are provisional.
               </p>
             ) : null}
-            <p>Unknown · {s?.unknown.join(", ") || "None"}</p>
+            {s?.unknown.length ? <p>Still unknown: {s.unknown.map(answerLabel).join(", ")}</p> : null}
           </section>
           <section>
             <h2>Written evidence</h2>
             {run?.status === "ready" ? (
               <>
-                <p className="text-muted-foreground">
-                  Mock extraction · {run.revision} · {run.durationMs} ms
-                </p>
+                <p className="text-muted-foreground">Simulated text review · {run.revision}</p>
                 {!run.evidence.length && <p>No supported statements found.</p>}
                 {run.evidence.map((item) => (
                   <div key={`${item.source}-${item.quote}`} className="mt-4 border-l-2 border-primary pl-3">
                     <p className="font-medium">
-                      {item.kind === "context" ? "Context only" : item.kind.replaceAll("_", " ")} ·{" "}
-                      {item.source.replaceAll("_", " ")}
+                      {item.kind === "context" ? "Context only" : humanize(item.kind)} ·{" "}
+                      {answerLabel(item.source)}
                     </p>
                     <blockquote className="mt-1">“{item.quote}”</blockquote>
                   </div>
@@ -159,23 +175,26 @@ export default async function Page({
               <p>
                 {!run || run.status === "empty"
                   ? "No written answers to review."
-                  : `Mock text review ${run.status} · rules only. ${run.error?.replaceAll("_", " ") ?? ""} ${run.attempt ? `Attempt ${run.attempt} of 3.` : ""}`}
+                  : `Simulated text review ${run.status} · rules only. ${run.error?.replaceAll("_", " ") ?? ""} ${run.attempt ? `Attempt ${run.attempt} of 3.` : ""}`}
               </p>
             )}
           </section>
           <section>
             <h2>Verified facts</h2>
-            {Object.keys(l.verified).length ? facts(l.verified) : "No facts verified by staff yet."}
+            {Object.keys(l.verified).length ? (
+              <Rows rows={answerRows(l.verified)} />
+            ) : (
+              "No facts verified by staff yet."
+            )}
           </section>
           <section>
             <h2>Submitted answers</h2>
             {claims.map((x, i) => (
               <details key={x.id} open={!i}>
                 <summary className="cursor-pointer">
-                  {x.source} · {x.submittedAt.toISOString()}
+                  {sourceLabel(x.source)} · {moment(x.submittedAt, r.zone)}
                 </summary>
-                {facts(x.answers)}
-                {facts(x.attribution)}
+                <Rows rows={[...answerRows(x.answers), ...attributionRows(x.attribution)]} />
               </details>
             ))}
           </section>
@@ -207,7 +226,7 @@ export default async function Page({
                     )}
                     <optgroup label="Pipeline">
                       {(l.stage === "booked" && r.appointment && +r.appointment.startsAt > Date.now()
-                        ? []
+                        ? (["won", "lost"] as const)
                         : transitions[l.stage].filter(
                             (t) => !["verified_qualified", "disqualified", "attended", "nurture"].includes(t),
                           )
@@ -224,7 +243,7 @@ export default async function Page({
                     <optgroup label="Priority">
                       {segments.map((t) => (
                         <option key={t} value={`override|${t}`}>
-                          Override · {t.replaceAll("_", " ")}
+                          Override · {SEGMENT_LABELS[t]}
                         </option>
                       ))}
                       <option value="override|">Restore automatic ranking</option>
@@ -233,7 +252,7 @@ export default async function Page({
                       <optgroup key={f.id} label={f.label}>
                         {f.options.map((o) => (
                           <option key={o.value} value={`verify|${f.id}:${o.value}`}>
-                            Verify {f.id} · {o.label}
+                            Verify {answerLabel(f.id).toLowerCase()} · {o.label}
                           </option>
                         ))}
                       </optgroup>
@@ -270,18 +289,19 @@ export default async function Page({
           </section>
           <section>
             <h2>History</h2>
-            {history.map(({ event: e, name }) => (
-              <article key={e.id} className="border-t py-3">
-                <strong>{e.type}</strong> · {name ?? e.actorType}
-                <p className="text-xs text-muted-foreground">{e.occurredAt.toISOString()}</p>
-                {e.note && (
-                  <>
-                    <p className="mt-2">{e.note}</p>
-                    {facts(e.details)}
-                  </>
-                )}
-              </article>
-            ))}
+            {history.map(({ event: e, name }) => {
+              const change = eventChange(e.type, e.details);
+              const due = eventDue(e.details);
+              return (
+                <article key={e.id} className="border-t py-3">
+                  <strong>{eventLabel(e.type)}</strong> · {name ?? ACTORS[e.actorType] ?? "Automatic"}
+                  <p className="text-xs text-muted-foreground">{moment(e.occurredAt, r.zone)}</p>
+                  {change && <p className="mt-2">{change}</p>}
+                  {due && <p className="mt-2">Next follow-up {moment(due, c.timeZone ?? r.zone)}</p>}
+                  {e.note && <p className="mt-2 text-muted-foreground">{e.note}</p>}
+                </article>
+              );
+            })}
           </section>
         </div>
       </div>

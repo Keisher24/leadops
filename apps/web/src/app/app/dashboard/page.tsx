@@ -9,6 +9,7 @@ import {
 } from "@leadops/db";
 import { can, PIPELINE_STAGES, STAGE_LABELS } from "@leadops/domain";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ScrollRegion } from "@/components/scroll-region";
 import { Badge } from "@/components/ui/badge";
@@ -94,7 +95,7 @@ export default async function Page({ searchParams }: PageProps<"/app/dashboard">
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
         <p className="text-sm text-muted-foreground">
-          {d.actor.isDemoWorkspace && "Synthetic demo data · "}days in {options.timeZone}
+          {d.actor.isDemoWorkspace && "Synthetic demo data · "}days in {options.timeZone.replaceAll("_", " ")}
         </p>
       </div>
 
@@ -291,7 +292,21 @@ export default async function Page({ searchParams }: PageProps<"/app/dashboard">
         </CardHeader>
         <CardContent>
           {cohort.bySource.length === 0 ? (
-            <p className="py-6 text-center text-sm">No leads in this period. Try a wider date range.</p>
+            <p className="py-6 text-center text-sm">
+              {filter.campaignId || filter.assignee ? (
+                <>
+                  No leads in this period match these filters.{" "}
+                  <Link
+                    href={`/app/dashboard?from=${filter.from}&to=${filter.to}`}
+                    className="font-medium text-primary underline underline-offset-4"
+                  >
+                    Show all campaigns and people
+                  </Link>
+                </>
+              ) : (
+                "No leads in this period. Try a wider date range."
+              )}
+            </p>
           ) : (
             <ScrollRegion label="Campaigns and sources table">
               <table className="w-full min-w-[36rem] text-sm">

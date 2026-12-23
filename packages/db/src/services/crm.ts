@@ -37,6 +37,7 @@ import {
   policyVersion,
   submission,
   user,
+  workspace,
 } from "../schema";
 
 export type Staff = { workspaceId: string; userId: string; role: Role };
@@ -216,9 +217,18 @@ export async function queue(db: Database, a: Staff, view = "", search = "", page
 export async function detail(db: Database, a: Staff, id: string) {
   if (!can(a.role, "leads.read") || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) return;
   const [row] = await db
-    .select({ l: lead, c: contact, permission, segment, campaign: campaign.name, owner: user.name })
+    .select({
+      l: lead,
+      c: contact,
+      permission,
+      segment,
+      campaign: campaign.name,
+      owner: user.name,
+      zone: workspace.timeZone,
+    })
     .from(lead)
     .innerJoin(contact, eq(contact.id, lead.contactId))
+    .innerJoin(workspace, eq(workspace.id, lead.workspaceId))
     .leftJoin(campaign, eq(campaign.id, lead.campaignId))
     .leftJoin(user, eq(user.id, lead.assignedUserId))
     .where(scope(a.workspaceId, id));
@@ -303,12 +313,22 @@ export async function change(
       if (["lost", "won", "disqualified"].includes(value)) patch.nextActionAt = null;
       if (l.stage === "booked") {
         const [current] = await tx
-          .select({ start: booking.startsAt })
+          .select({ id: booking.id, start: booking.startsAt })
           .from(booking)
           .where(and(eq(booking.workspaceId, a.workspaceId), eq(booking.leadId, id)))
           .orderBy(desc(booking.leadVersion))
           .limit(1);
-        if (current && +current.start > Date.now()) return false;
+        if (current && +current.start > Date.now()) {
+          // Before the meeting only a decision can be recorded, not attendance.
+          if (value !== "won" && value !== "lost") return false;
+          if (value === "lost") {
+            // Free the time for someone else. The history keeps what was booked.
+            await tx
+              .delete(booking)
+              .where(and(eq(booking.workspaceId, a.workspaceId), eq(booking.id, current.id)));
+            details.released = current.start.toISOString();
+          }
+        }
       }
       patch.stage = value as PipelineStage;
       details.from = l.stage;

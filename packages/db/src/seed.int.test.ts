@@ -1,5 +1,5 @@
 import { verifyPassword } from "better-auth/crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { listMemberships, selectMembership } from "./repositories/memberships";
 import { getQueueStats } from "./repositories/outbox";
@@ -46,6 +46,20 @@ describe("seedDemoData", () => {
       expect(a.password).not.toContain(password);
       expect(await verifyPassword({ hash: a.password ?? "", password })).toBe(true);
     }
+  });
+});
+
+describe("seeded history", () => {
+  it("explains every worked lead with permitted, past staff activity that ends at its stage", async () => {
+    const { rows } = await db.execute<{ stage: string; reached: string; ok: boolean }>(sql`
+      select l.stage, e.reached, l.assigned_user_id is not null and e.latest <= now() and exists (
+        select 1 from consent_event c where c.contact_id = l.contact_id and c.purpose = 'human_follow_up') as ok
+      from lead l join lateral (
+        select (array_agg(a.details->>'to' order by a.occurred_at desc))[1] as reached, max(a.occurred_at) as latest
+        from activity a where a.lead_id = l.id and a.details->>'to' is not null) e on true
+      where l.stage <> 'new'`);
+    expect(rows.length).toBeGreaterThan(5);
+    for (const row of rows) expect(row).toEqual({ stage: row.stage, reached: row.stage, ok: true });
   });
 });
 

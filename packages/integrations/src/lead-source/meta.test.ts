@@ -112,6 +112,28 @@ describe("mapping", () => {
     });
     expect(mapped("9000041")).toEqual({ ok: false, issues: ["email_invalid"] });
   });
+  it("keeps every mapped goal from a multiple-choice field and reports the rest", () => {
+    const goal = {
+      questionId: "primary_goal",
+      options: { Leads: "more_qualified_leads", Ads: "launch_campaigns" },
+    };
+    const result = mapSourceLead(
+      DEFAULT_FORM,
+      { ...map, questions: { ...map.questions, main_goal: goal } },
+      {
+        externalId: "1",
+        submittedAt: new Date(),
+        campaignRef: null,
+        fields: { full_name: ["A"], email: ["a@example.test"], main_goal: ["Ads", "Leads", "New option"] },
+        checkedConsents: [],
+      },
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      answers: { primary_goal: ["more_qualified_leads", "launch_campaigns"] },
+      issues: ["option_unmapped:primary_goal"],
+    });
+  });
   it("cannot be tricked into permission by a field or an unmapped checkbox", () => {
     const lead = {
       externalId: "1",

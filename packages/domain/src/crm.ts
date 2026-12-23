@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DEFAULT_FORM } from "./default-form";
+import { isSelect } from "./form-schema";
 import type { PolicyDefinition } from "./policy";
 import type { PipelineStage } from "./stages";
 
@@ -24,9 +25,7 @@ export const transitions: Record<PipelineStage, PipelineStage[]> = {
   nurture: ["new", "contacted", "won", "lost", "attempting_contact"],
   no_show: ["attempting_contact", "contacted", "lost"],
 };
-export const fields = DEFAULT_FORM.questions
-  .filter((q) => q.type === "single_select" && q.id !== "monthly_revenue_band")
-  .flatMap((q) => (q.type === "single_select" ? [q] : []));
+export const fields = DEFAULT_FORM.questions.filter(isSelect).filter((q) => q.id !== "monthly_revenue_band");
 export const RUBRIC_REVISION = "rubric-v2";
 export const PAIN_RATINGS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"] as const;
 export const FACTOR_LABELS = {
@@ -53,15 +52,19 @@ export function qualify(
 ) {
   const a = { ...raw, ...verified };
   const read = (id: string) => (typeof a[id] === "string" ? String(a[id]) : "");
+  // Goals can be several. Leads added by hand, by CSV or before that change have one.
+  const chosen = (id: string) => (Array.isArray(a[id]) ? a[id].map(String) : [read(id)]);
   const status = read(p.fit.questionId),
-    goal = read(p.fit.goalQuestionId),
+    relevantGoal = chosen(p.fit.goalQuestionId).some((g) => p.fit.relevantGoalOptions.includes(g)),
     budget = read(p.budget.questionId),
     timeline = read(p.timeline.questionId),
     authority = read(p.authority.questionId);
   const unknown = fields
-    .filter((f) => !f.options.some((o) => o.value === read(f.id) && !o.unknown && o.value !== "other"))
+    .filter(
+      (f) => !f.options.some((o) => chosen(f.id).includes(o.value) && !o.unknown && o.value !== "other"),
+    )
     .map((f) => f.id);
-  const fit = p.fit.qualifyingOptions.includes(status) && p.fit.relevantGoalOptions.includes(goal);
+  const fit = p.fit.qualifyingOptions.includes(status) && relevantGoal;
   const enough = p.budget.qualifyingOptions.includes(budget);
   const soon = p.timeline.readyNowOptions.includes(timeline),
     decides = p.authority.establishedOptions.includes(authority);
@@ -109,7 +112,8 @@ export function qualify(
       : demo && status === "idea"
         ? Math.round(operatingMax * 0.2)
         : 0;
-  const goalFit = p.fit.relevantGoalOptions.includes(goal) ? p.fit.points - operatingMax : 0;
+  // One relevant goal earns the points. More goals never earn more.
+  const goalFit = relevantGoal ? p.fit.points - operatingMax : 0;
   const factors = {
     fit: operatingFit + goalFit,
     budget:

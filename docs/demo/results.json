@@ -1,0 +1,17 @@
+{
+  "checks": [
+    ["Automated tests", "146 unit, 95 database, 48 browser"],
+    ["10,000 submissions at 20 per second", "95% answered within 21 ms, none lost"],
+    ["20 people using a list of 101,352 leads", "95% of requests within 174 ms"],
+    ["10,000 jobs with the worker killed partway", "Each guide sent once"],
+    ["Database crash during traffic", "450 of 450 submissions kept"],
+    ["Right priority on 50 held-out test leads", "44 by rules, 47 with simulated text review"]
+  ],
+  "note": "Fictional data on one laptop. See docs/results/M6.md and docs/results/M4.md.",
+  "limits": [
+    "No real ads, emails, calls or bookings have gone through it.",
+    "Text review is a simulator. A real AI model has not been measured yet.",
+    "The live Meta connection has never been tested with a real Page.",
+    "Time saved and extra sales are the goal, not a measured result."
+  ]
+}

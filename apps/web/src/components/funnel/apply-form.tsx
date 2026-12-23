@@ -3,9 +3,12 @@
 import {
   type FormDefinition,
   getQuestion,
+  isSelect,
   otherKey,
   type PhoneCountry,
   stepQuestionIds,
+  timeZoneGroups,
+  timeZoneLabel,
   validateQuestions,
 } from "@leadops/domain";
 import { AlertCircle, ArrowLeft, ArrowRight, Loader2, Pencil } from "lucide-react";
@@ -63,7 +66,7 @@ function toPayload(form: FormDefinition, answers: AnswerState): Record<string, u
       continue;
     }
     out[q.id] = v;
-    if (q.type === "single_select" && q.allowOther && v === "other")
+    if (isSelect(q) && q.allowOther && [v].flat().includes("other"))
       out[otherKey(q.id)] = answers[otherKey(q.id)] ?? "";
   }
   return out;
@@ -75,10 +78,15 @@ function displayValue(form: FormDefinition, id: string, value: AnswerValue, answ
     return q?.type === "consent" ? "No follow-up" : "Not answered";
   }
   switch (q.type) {
-    case "single_select": {
-      const label = q.options.find((o) => o.value === value)?.label ?? String(value);
+    case "single_select":
+    case "multi_select": {
       const other = answers[otherKey(id)];
-      return value === "other" && typeof other === "string" && other ? `${label}: ${other}` : label;
+      return q.options
+        .filter((o) => [value].flat().includes(o.value))
+        .map((o) =>
+          o.value === "other" && typeof other === "string" && other ? `${o.label}: ${other}` : o.label,
+        )
+        .join(", ");
     }
     case "consent":
       return q.purposes
@@ -90,7 +98,7 @@ function displayValue(form: FormDefinition, id: string, value: AnswerValue, answ
         ? `${value.country} ${value.number}`
         : "Not answered";
     case "timezone":
-      return String(value).replaceAll("_", " ");
+      return timeZoneLabel(String(value));
     default:
       return String(value);
   }
@@ -118,12 +126,14 @@ export function ApplyForm({ slug, formVersion, form, phoneCountries }: Props) {
       .sort((a, b) => a.code.localeCompare(b.code));
   }, [phoneCountries]);
   const timeZones = useMemo(() => {
+    const question = form.questions.find((q) => q.type === "timezone");
+    if (question?.countries) return timeZoneGroups(question.countries);
+    let all = ["UTC"];
     try {
-      return Intl.supportedValuesOf("timeZone");
-    } catch {
-      return ["UTC"];
-    }
-  }, []);
+      all = Intl.supportedValuesOf("timeZone");
+    } catch {}
+    return [{ name: "All time zones", zones: all.map((z) => ({ value: z, label: z.replaceAll("_", " ") })) }];
+  }, [form]);
 
   // Restore the in-progress draft (same tab only) or start a new one.
   useEffect(() => {
@@ -144,7 +154,7 @@ export function ApplyForm({ slug, formVersion, form, phoneCountries }: Props) {
         idempotencyKey: newKey(),
         step: 0,
         answers: {
-          ...(tz && timeZones.includes(tz) ? { timezone: tz } : {}),
+          ...(tz && timeZones.some((g) => g.zones.some((z) => z.value === tz)) ? { timezone: tz } : {}),
           phone: { country, number: "" },
         },
       },

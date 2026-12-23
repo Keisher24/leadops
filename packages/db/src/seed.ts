@@ -21,7 +21,7 @@ import {
   user,
   workspace,
 } from "./schema";
-import { generateSeedLeads, type SeedLead } from "./seed-data";
+import { generateSeedLeads, type SeedLead, seedHistory } from "./seed-data";
 import { assess } from "./services/crm";
 
 export const DEMO_WORKSPACE_SLUG = "demo-agency";
@@ -193,8 +193,10 @@ export async function seedDemoData(db: Database, options: SeedOptions): Promise<
           formVersionId: form.id,
           seedLead,
           anchor,
+          index: i,
+          // Whoever works a lead owns it; new leads wait unassigned.
           assignedUserId:
-            wsSlug === DEMO_WORKSPACE_SLUG && seedLead.stage !== "new" && i % 2 === 0 ? setterId : null,
+            seedLead.stage === "new" ? null : wsSlug === DEMO_WORKSPACE_SLUG && i % 4 ? setterId : ownerId,
           copyVersion: "demo-consent-v1",
         });
       }
@@ -231,6 +233,7 @@ async function insertSeedLead(
     formVersionId: string;
     seedLead: SeedLead;
     anchor: Date;
+    index: number;
     assignedUserId: string | null;
     copyVersion: string;
   },
@@ -331,4 +334,36 @@ async function insertSeedLead(
     details: { source: "web_form", seeded: true, persona: seedLead.persona ?? null },
     occurredAt: createdAt,
   });
+  const staff = { workspaceId, leadId: l.id, actorType: "user" as const, actorUserId: input.assignedUserId };
+  const history = seedHistory(seedLead, input.index);
+  if (history.length)
+    await tx.insert(activity).values(
+      history.map((e) => ({
+        ...staff,
+        type: e.type,
+        note: e.note,
+        details: { from: e.from, to: e.to, seeded: true },
+        occurredAt: new Date(+createdAt + e.afterMinutes * 60_000),
+      })),
+    );
+  if (seedLead.stage === "nurture") {
+    // A mix of overdue and upcoming callbacks, on the hour.
+    const due = new Date(input.anchor.getTime() + ((input.index % 4) - 1) * 86_400_000);
+    due.setUTCMinutes(0, 0, 0);
+    await tx.update(lead).set({ nextActionAt: due }).where(eq(lead.id, l.id));
+    await tx.insert(activity).values({
+      ...staff,
+      type: "schedule",
+      note: "Asked for a call back after their busy week.",
+      details: {
+        from: "contacted",
+        to: "nurture",
+        previous: null,
+        due: due.toISOString(),
+        zone: seedLead.timeZone,
+        seeded: true,
+      },
+      occurredAt: new Date(+createdAt + Math.min(seedLead.ageMinutes * 0.6, 600) * 60_000),
+    });
+  }
 }

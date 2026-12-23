@@ -1,22 +1,10 @@
 import { allowsTask, available, type detail, outcomes, type Staff } from "@leadops/db";
-import { can, canBook } from "@leadops/domain";
+import { can, canBook, eventLabel } from "@leadops/domain";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { moment } from "@/lib/format";
 import { getDb } from "@/lib/server/db";
 import { work } from "../../actions";
-
-function display(date: Date, timeZone: string) {
-  return date.toLocaleString("en-US", {
-    timeZone,
-    weekday: "short",
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZoneName: "short",
-  });
-}
 
 export async function WorkPanel({
   actor,
@@ -30,18 +18,20 @@ export async function WorkPanel({
   const write = can(actor.role, "leads.write");
   const select = "mt-1 w-full rounded-lg border border-muted-foreground bg-background p-2";
   const finishedMeeting = l.stage === "booked" && b && +b.startsAt <= Date.now();
-  if (l.stage === "booked" && !finishedMeeting) {
+  const upcoming = b && +b.startsAt > Date.now();
+  if ((l.stage === "booked" && !finishedMeeting) || (l.stage === "won" && upcoming)) {
     return (
       <section>
         <h2>Discovery meeting</h2>
         {b ? (
           <>
             <p className="font-medium text-primary">Confirmed · simulated</p>
-            <p className="mt-2">{display(b.startsAt, b.timeZone)} · 30 min</p>
-            <p>{b.timeZone}</p>
-            {+b.startsAt > Date.now() && (
+            <p className="mt-2">{moment(b.startsAt, b.timeZone)} · 30 min</p>
+            <p>{b.timeZone.replaceAll("_", " ")}</p>
+            {upcoming && l.stage === "booked" && (
               <p className="mt-2 text-xs text-muted-foreground">
-                Record attendance after the meeting starts.
+                Decided early? Under Update lead, move them to Won or Lost. Lost frees this time. Record a
+                no-show after the meeting starts.
               </p>
             )}
             <p className="mt-3 border-t pt-3">Confirmation {b.confirmation}</p>
@@ -79,7 +69,9 @@ export async function WorkPanel({
       {write && canBook(l.stage) && (
         <section>
           <h2>Book discovery meeting</h2>
-          <p className="mb-3 text-muted-foreground">Simulated calendar · 30 min · {zone}</p>
+          <p className="mb-3 text-muted-foreground">
+            Simulated calendar · 30 min · {zone.replaceAll("_", " ")}
+          </p>
           {slots.length ? (
             <form action={submit} className="grid min-w-0 gap-3">
               <input type="hidden" name="operation" value="reserve" />
@@ -91,7 +83,7 @@ export async function WorkPanel({
                   </option>
                   {slots.map((s) => (
                     <option key={s.slotId} value={s.slotId}>
-                      {display(new Date(s.startUtc), zone)}
+                      {moment(new Date(s.startUtc), zone)}
                     </option>
                   ))}
                 </select>
@@ -116,7 +108,8 @@ export async function WorkPanel({
       <section>
         <h2>Follow-up</h2>
         <p className="mb-3 text-muted-foreground">
-          {l.nextActionAt ? `Due ${display(l.nextActionAt, zone)}` : "No open task"} · {zone}
+          {l.nextActionAt ? `Due ${moment(l.nextActionAt, zone)}` : "No open task"} ·{" "}
+          {zone.replaceAll("_", " ")}
         </p>
         {write && (
           <form action={submit} className="grid min-w-0 gap-3">
@@ -127,13 +120,13 @@ export async function WorkPanel({
                 {l.nextActionAt && <option value="complete">Complete task</option>}
                 {outcomes.map((o) => (
                   <option value={o} key={o}>
-                    Log · {o.replaceAll("_", " ")}
+                    Log · {eventLabel(o)}
                   </option>
                 ))}
               </select>
             </label>
             <label htmlFor="when" className="min-w-0">
-              Next follow-up in {zone}
+              Next follow-up in {zone.replaceAll("_", " ")}
               <Input
                 id="when"
                 type="datetime-local"

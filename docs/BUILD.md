@@ -34,12 +34,12 @@ Default fictional offer: a B2B growth agency, USD, advisors sell a $2,000+ marke
 | business_budget      | under 500 / 500–1999 / 2000–4999 / 5000+ / unsure                                                                 | required with unsure option                                                    |
 | buy_timeline         | now–14 days / 15–30 / 31–90 / later / unsure                                                                      | required                                                                       |
 | decision_authority   | decision maker / shared / researcher / unsure                                                                     | required                                                                       |
-| primary_goal         | select + optional other                                                                                           | required                                                                       |
+| primary_goal         | one or more + optional other                                                                                      | required                                                                       |
 | pain_details         | free text, 20–2000 chars if filled                                                                                | optional, encourage specificity                                                |
 | prior_attempts       | free text, max 2000 chars                                                                                         | optional                                                                       |
 | desired_outcome      | free text, max 2000 chars                                                                                         | optional                                                                       |
 | contact_permissions  | separate unchecked choices for human follow-up, AI calls, marketing email; guide delivery requested independently | record copy version, timestamp and source                                      |
-| timezone             | selector or explicit confirmation                                                                                 | required prior to scheduling/calling                                           |
+| timezone             | selector (Canada and US by default, set per form) or explicit confirmation                                          | required prior to scheduling/calling                                           |
 
 Form must accept uncertainty, never infer consent or ask for protected traits. Verify email syntax, phone normalization, lengths, schema version, question IDs and valid options. Apply abuse controls; do not reject valid free text just because it contains instruction-like content. Store raw answers and normalized fields separately. Never use language, race, disability, age or proxies unrelated to offer fit in scoring.
 
