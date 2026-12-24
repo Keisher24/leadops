@@ -18,7 +18,7 @@ export default async function ApplyPage({ params }: PageProps<"/f/[slug]/apply">
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-4 py-8 md:px-6 md:py-12">
       <div className="flex flex-col gap-2">
-        <h1 className="text-sm font-medium text-primary">Free guide: The Qualified Lead Playbook</h1>
+        <h1 className="text-sm font-medium text-primary">Free guide: Right fit, right time, right person</h1>
         <p className="text-sm text-muted-foreground">
           A few questions so any follow-up is relevant to you. Only name, email, company and the business
           basics are required.

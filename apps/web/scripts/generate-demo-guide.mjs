@@ -10,7 +10,9 @@
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const OUT = fileURLToPath(new URL("../assets/guides/qualified-lead-playbook-demo.pdf", import.meta.url));
+const OUT = fileURLToPath(
+  new URL("../assets/guides/right-fit-right-time-right-person-demo.pdf", import.meta.url),
+);
 
 const PAGE_W = 612;
 const PAGE_H = 792;
@@ -20,7 +22,7 @@ const MARGIN = 72;
 const pages = [
   {
     kicker: "DEMO GUIDE - LEADOPS PORTFOLIO PROJECT",
-    title: "The Qualified Lead Playbook",
+    title: "Right fit, right time, right person",
     blocks: [
       ["h2", "A practical field guide for small service teams"],
       [
@@ -201,7 +203,7 @@ const f1 = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /W
 const f2 = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
 const f3 = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>");
 const info = add(
-  "<< /Title (The Qualified Lead Playbook - demo guide) /Author (LeadOps portfolio project) /Subject (Demo lead magnet; sample content) /Producer (generate-demo-guide.mjs) >>",
+  "<< /Title (Right fit, right time, right person - demo guide) /Author (LeadOps portfolio project) /Subject (Demo lead magnet; sample content) /Producer (generate-demo-guide.mjs) >>",
 );
 
 const pageIds = pages.map((page, i) => {
