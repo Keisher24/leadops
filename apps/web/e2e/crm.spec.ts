@@ -48,8 +48,11 @@ test("manual add, override and CSV preview", async ({ page }) => {
   await page.getByLabel("Search leads").fill(`crm${n}@example.test`);
   await page.getByRole("button", { name: "Search" }).click();
   await page.getByText("CRM Example", { exact: true }).first().click();
-  await page.locator("select").selectOption("override|qualified_later");
-  await page.locator("textarea").fill("Revisit next quarter");
+  await page
+    .locator("form", { has: page.locator("#note") })
+    .locator("select")
+    .selectOption("override|qualified_later");
+  await page.locator("#note").fill("Revisit next quarter");
   await page.getByText("Save change").click();
   await expect(page.getByText("Revisit next quarter")).toBeVisible();
 });

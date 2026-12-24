@@ -7,6 +7,7 @@ import {
   evidenceStrength,
   fields,
   intakeSchema,
+  isConsentMethod,
   isOfferedTimeZone,
   model,
   PAIN_RATINGS,
@@ -31,6 +32,7 @@ import {
   activity,
   booking,
   campaign,
+  consentEvent,
   contact,
   lead,
   membership,
@@ -41,6 +43,8 @@ import {
   workspace,
 } from "../schema";
 
+/** Version of the wording staff see when they record permission. Change it with the wording. */
+const STAFF_CONSENT_VERSION = "staff-recorded-v1";
 export type Staff = { workspaceId: string; userId: string; role: Role };
 const scope = (ws: string, id: string) => and(eq(lead.workspaceId, ws), eq(lead.id, id));
 export async function assess(db: Executor, ws: string, id: string, sub?: string) {
@@ -389,6 +393,48 @@ export async function change(
       details.field = "timezone";
       details.from = current.zone;
       details.to = value;
+    } else if (kind === "permit" || kind === "revoke") {
+      if (kind === "permit" && !isConsentMethod(value)) return false;
+      const { contactId } = l;
+      const { workspaceId } = a;
+      // The contact lock orders this against bookings and edits on the person's other leads.
+      const [person] = await tx
+        .select({ suppressed: contact.suppressed, conflict: contact.identityConflict })
+        .from(contact)
+        .where(and(eq(contact.workspaceId, workspaceId), eq(contact.id, contactId)))
+        .for("update");
+      const [latest] = await tx
+        .select({ action: consentEvent.action })
+        .from(consentEvent)
+        .where(
+          and(
+            eq(consentEvent.workspaceId, workspaceId),
+            eq(consentEvent.contactId, contactId),
+            eq(consentEvent.purpose, "human_follow_up"),
+          ),
+        )
+        .orderBy(desc(consentEvent.occurredAt), desc(consentEvent.id))
+        .limit(1);
+      const granted = latest?.action === "grant";
+      if (!person || granted === (kind === "permit")) return false;
+      // An opt-out is final here, and a conflicting identity must be settled first.
+      if (kind === "permit" && (person.suppressed || person.conflict)) return false;
+      await tx.insert(consentEvent).values({
+        workspaceId,
+        contactId,
+        purpose: "human_follow_up",
+        action: kind === "permit" ? "grant" : "revoke",
+        copyVersion: STAFF_CONSENT_VERSION,
+        origin: kind === "permit" ? `staff.${value}` : "staff",
+        actorUserId: a.userId,
+        // Taken after the locks, so the latest decision always sorts last.
+        occurredAt: new Date(),
+      });
+      if (kind === "permit") {
+        details.field = "consent_method";
+        details.from = null;
+        details.to = value;
+      } else patch.nextActionAt = null;
     } else if (kind === "suppress") {
       patch.nextActionAt = null;
       await tx

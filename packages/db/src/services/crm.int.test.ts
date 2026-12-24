@@ -1,7 +1,9 @@
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { membership } from "../schema";
+import { consentEvent, contact, lead, membership } from "../schema";
 import { DEMO_WORKSPACE_SLUG, ISOLATION_WORKSPACE_SLUG, seedDemoData } from "../seed";
 import { createTestDb, truncateAll } from "../testing";
+import { followUp } from "./booking";
 import { addRows, change, detail, queue } from "./crm";
 
 const { db, close } = createTestDb();
@@ -61,4 +63,65 @@ it("scopes and orders the queue, protects history and commits imports atomically
   expect((await detail(db, a, imported.l.id))?.history.filter((h) => h.event.type === "stage")).toHaveLength(
     1,
   );
+});
+
+it("records and removes permission staff were given, and never overrides an opt-out", async () => {
+  const team = await db.select().from(membership);
+  const a = team.find((m) => m.role === "setter");
+  const other = team.find((m) => m.workspaceId !== a?.workspaceId);
+  if (!a || !other) throw Error("Missing team");
+  const email = "permission@example.test";
+  expect(await addRows(db, a, [{ full_name: "Example", company: "Example", email }], "manual")).toBeNull();
+  const added = (await queue(db, a, "", email))[0];
+  if (!added) throw Error("Missing lead");
+  const { id, contactId } = added.l;
+  const run = (v: number, kind: string, value = "", who: typeof a = a, note = "Said yes on Monday") =>
+    change(db, who, id, v, kind, value, note);
+  const call = (v: number) =>
+    followUp(db, a, id, v, "schedule", "2099-02-01T10:00", "America/Toronto", "Call back");
+  const ledger = () =>
+    db
+      .select()
+      .from(consentEvent)
+      .where(and(eq(consentEvent.workspaceId, a.workspaceId), eq(consentEvent.contactId, contactId)))
+      .orderBy(consentEvent.occurredAt);
+
+  for (const who of [other, { ...a, role: "reviewer" as const }])
+    expect(await run(1, "permit", "phone_call", who)).toBe(false);
+  for (const value of ["", "guessed", "constructor"]) expect(await run(1, "permit", value)).toBe(false);
+  expect(await run(1, "permit", "phone_call", a, " ")).toBe(false);
+  expect(await run(1, "revoke")).toBe(false);
+  expect(await ledger()).toHaveLength(0);
+
+  // Two staff saving at once record it once.
+  const both = await Promise.all([run(1, "permit", "phone_call"), run(1, "permit", "in_person")]);
+  expect(both.filter(Boolean)).toHaveLength(1);
+  const [grant] = await ledger();
+  expect(grant).toMatchObject({ purpose: "human_follow_up", action: "grant", actorUserId: a.userId });
+  expect(grant?.origin).toMatch(/^staff\.(phone_call|in_person)$/);
+  expect(await run(2, "permit", "phone_call")).toBe(false);
+  expect((await detail(db, a, id))?.permission).toBe(true);
+  expect(await run(2, "timezone", "America/Toronto")).toBe(true);
+  expect(await call(3)).toBe(true);
+
+  expect(await run(4, "revoke")).toBe(true);
+  const removed = await detail(db, a, id);
+  expect(removed?.permission).toBe(false);
+  expect(removed?.l.nextActionAt).toBeNull();
+  expect(await call(5)).toBe(false);
+  expect(await run(5, "permit", "message")).toBe(true);
+  expect((await ledger()).map((e) => e.action)).toEqual(["grant", "revoke", "grant"]);
+
+  expect(await run(6, "suppress")).toBe(true);
+  expect(await run(7, "revoke")).toBe(true);
+  expect(await run(8, "permit", "phone_call")).toBe(false);
+  expect((await detail(db, a, id))?.permission).toBe(false);
+
+  await db
+    .update(contact)
+    .set({ suppressed: false, identityConflict: true })
+    .where(eq(contact.id, contactId));
+  expect(await run(8, "permit", "phone_call")).toBe(false);
+  const [saved] = await db.select().from(lead).where(eq(lead.id, id));
+  expect(saved?.version).toBe(8);
 });
