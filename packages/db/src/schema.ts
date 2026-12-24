@@ -1,4 +1,11 @@
-import type { Assessment, Segment, SourceFieldMap } from "@leadops/domain";
+import type {
+  Assessment,
+  CallOutcome,
+  CallStatus,
+  CallToolResult,
+  Segment,
+  SourceFieldMap,
+} from "@leadops/domain";
 import { CONSENT_LEDGER_PURPOSES, DELIVERY_STATUSES, PIPELINE_STAGES, ROLES } from "@leadops/domain";
 import { sql } from "drizzle-orm";
 import {
@@ -537,6 +544,82 @@ export const booking = pgTable(
     ),
     unique("booking_slot").on(t.workspaceId, t.startsAt),
     unique("booking_request").on(t.workspaceId, t.leadId, t.leadVersion),
+  ],
+);
+
+/* ------------------------------------------------------------------------------------
+ * AI calls. One row per request, kept whatever happens to it. Events hold the transcript
+ * and every tool request in order; both are deleted with the lead.
+ * ---------------------------------------------------------------------------------- */
+
+export const voiceCall = pgTable(
+  "voice_call",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    leadId: uuid("lead_id").notNull(),
+    status: text("status").$type<CallStatus>().notNull().default("requested"),
+    outcome: text("outcome").$type<CallOutcome>(),
+    /** Number at the time of the request, so a corrected number can be tried again. */
+    toPhone: text("to_phone").notNull(),
+    /** Simulator only: which practice lead answers. */
+    scenario: text("scenario"),
+    /** Approved to run outside calling hours. Only the simulator accepts this. */
+    practice: boolean("practice").notNull().default(false),
+    provider: text("provider"),
+    providerCallId: text("provider_call_id"),
+    simulated: boolean("simulated").notNull().default(false),
+    requestedBy: text("requested_by").references(() => user.id, { onDelete: "set null" }),
+    decidedBy: text("decided_by").references(() => user.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    scheduledFor: timestamp("scheduled_for", { withTimezone: true }),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    durationSeconds: integer("duration_seconds"),
+    /** Machine-readable reason it was stopped, refused or failed. */
+    reason: text("reason"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("voice_call_ws_id_uq").on(t.workspaceId, t.id),
+    foreignKey({
+      name: "voice_call_lead_fk",
+      columns: [t.workspaceId, t.leadId],
+      foreignColumns: [lead.workspaceId, lead.id],
+    }).onDelete("cascade"),
+    uniqueIndex("voice_call_open_uq")
+      .on(t.workspaceId, t.leadId)
+      .where(sql`${t.status} in ('requested', 'approved', 'in_progress', 'needs_review')`),
+    index("voice_call_ws_created_idx").on(t.workspaceId, t.createdAt.desc()),
+    index("voice_call_lead_idx").on(t.workspaceId, t.leadId, t.createdAt.desc()),
+  ],
+);
+
+export const voiceCallEvent = pgTable(
+  "voice_call_event",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    callId: uuid("call_id").notNull(),
+    seq: integer("seq").notNull(),
+    kind: text("kind").$type<"said" | "heard" | "tool">().notNull(),
+    /** Seconds since the call was answered. */
+    atSecond: integer("at_second").notNull().default(0),
+    text: text("text"),
+    /** Set for tools. A repeated id returns the first result instead of acting again. */
+    toolId: text("tool_id"),
+    tool: text("tool"),
+    args: jsonb("args").$type<Record<string, unknown>>(),
+    result: jsonb("result").$type<CallToolResult>(),
+  },
+  (t) => [
+    primaryKey({ name: "voice_call_event_pk", columns: [t.callId, t.seq] }),
+    unique("voice_call_event_tool_uq").on(t.callId, t.toolId),
+    foreignKey({
+      name: "voice_call_event_call_fk",
+      columns: [t.workspaceId, t.callId],
+      foreignColumns: [voiceCall.workspaceId, voiceCall.id],
+    }).onDelete("cascade"),
   ],
 );
 

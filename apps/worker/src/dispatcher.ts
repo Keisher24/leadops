@@ -146,7 +146,7 @@ export class Dispatcher {
               ? "enrichment_unavailable"
               : job.type === "booking.confirm"
                 ? "confirmation_unavailable"
-                : job.type === "meta.ingest" || job.type === "import.process"
+                : ["meta.ingest", "import.process", "voice.call"].includes(job.type)
                   ? // Database errors can quote row values, so keep contact details out of the queue.
                     "handler_error"
                   : `handler threw: ${errorMessage(error)}`,

@@ -11,7 +11,7 @@ As of 2026-12-24, M2 merged through [PR #2](https://github.com/Keisher24/leadops
 | M4 — AI extraction, ranking and evaluations | [PR #4](https://github.com/Keisher24/leadops/pull/4) merged (c59fd80) | [Results](docs/results/M4.md) · [ADR](docs/adr/0004-enrichment.md) |
 | M5 — communications and booking | [PR #5](https://github.com/Keisher24/leadops/pull/5) merged (1b91d77) | [Results](docs/results/M5.md) · [ADR](docs/adr/0005-booking.md) |
 | M6 — Meta integration fixtures, analytics and core scale verification | [PR #6](https://github.com/Keisher24/leadops/pull/6) merged (dd1389f) | [Results](docs/results/M6.md) · [ADR](docs/adr/0006-core-operations.md) · [Runbook](docs/RUNBOOK.md) |
-| M7 — optional voice setter simulator and adapter | Optional, not started | — |
+| M7 — optional voice setter simulator and adapter | Step 1 (rules and simulator) on `feat/m7-voice-setter` | [Results](docs/results/M7.md) · [ADR](docs/adr/0010-ai-calls.md) |
 | M8 — optional voice receptionist simulator and adapter | Optional, not started | — |
 | M9 — portfolio delivery and pilot | [PR #7](https://github.com/Keisher24/leadops/pull/7) merged (5d7278b). Pilot not started | [Results](docs/results/M9.md) · [Demo script](docs/DEMO.md) · [ADR](docs/adr/0007-portfolio-demo.md) · [Form choices](docs/adr/0008-form-choices.md) |
 
@@ -135,7 +135,11 @@ PR #9: the owner's sales video replaces the empty slot on the landing page ([ADR
 
 PR #10: staff can record that a lead agreed to be contacted, and how, or remove that permission. This opens follow-ups and bookings for leads added by hand or CSV. No migration. Local checks passed (148 unit, 97 database, 51 browser and build).
 
-Next: the owner chooses the direction. The planned core is complete. Remaining options are the voice milestones M7 and M8, or preparing for real ads: real offer and assets, hosting ([ADR 0007](docs/adr/0007-portfolio-demo.md) lists the gaps), real email and Meta conversion tracking. A pilot needs a business and its permission. No implementation blockers.
+On `feat/m7-voice-setter`: step 1 of the AI voice setter. Setters request a call, owners approve it on the new Voice page, and the worker runs it against a practice lead. Answers, bookings and opt-outs reach the lead. Migration 0009 adds two tables, so run `pnpm db:migrate`. Local checks passed (198 unit, 154 database, 54 browser and build).
+
+Voice plan: step 2 replaces the script with Claude and tests it on the practice leads. The owner set a $25 credit, with a stop at $15. It needs an API key in `.env`. It must pass every safety check and at least 95% of conversations over three rounds. Step 3 adds a free browser voice, step 4 a natural voice through Vapi, step 5 real calls. Steps 4 and 5 need the owner's approval and a spending cap.
+
+Next: owner review of the step 1 PR, then step 2. The planned core is complete. Other options are M8, or preparing for real ads: real offer and assets, hosting ([ADR 0007](docs/adr/0007-portfolio-demo.md) lists the gaps), real email and Meta conversion tracking. A pilot needs a business and its permission. No implementation blockers.
 
 ## Blockers / owner inputs pending
 

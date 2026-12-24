@@ -15,3 +15,4 @@ export * from "./services/crm";
 export * from "./services/funnel";
 export * from "./services/imports";
 export * from "./services/meta";
+export * from "./services/voice";

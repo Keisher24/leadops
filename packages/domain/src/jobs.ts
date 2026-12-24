@@ -6,7 +6,7 @@ import { z } from "zod";
  * without retrying. Payloads carry references (ids), never raw PII or free text.
  */
 
-export const JOB_QUEUES = ["system", "ai", "email", "imports"] as const;
+export const JOB_QUEUES = ["system", "ai", "email", "imports", "voice"] as const;
 export type JobQueue = (typeof JOB_QUEUES)[number];
 
 export const jobPayloadSchemas = {
@@ -20,6 +20,8 @@ export const jobPayloadSchemas = {
   "meta.ingest": z.object({ eventId: z.uuid() }).strict(),
   /** Commit the next chunk of a staged CSV import. */
   "import.process": z.object({ importId: z.uuid() }).strict(),
+  /** Place one approved AI call. Every rule is checked again first. */
+  "voice.call": z.object({ callId: z.uuid() }).strict(),
 } as const;
 
 export type JobType = keyof typeof jobPayloadSchemas;
@@ -32,6 +34,7 @@ export const JOB_TYPE_QUEUE: Record<JobType, JobQueue> = {
   "guide.deliver": "email",
   "meta.ingest": "imports",
   "import.process": "imports",
+  "voice.call": "voice",
 };
 
 /**

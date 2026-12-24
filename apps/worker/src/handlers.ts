@@ -13,8 +13,15 @@ import {
 import { getLeadMagnet, type JobPayload, type JobType } from "@leadops/domain";
 import { RECEIPT_TTL_MS, type ReceiptSigner } from "@leadops/domain/server";
 import type { LeadSource, MailAdapter } from "@leadops/integrations";
-import { type Extractor, MockExtractor, MockMetaLeadSource } from "@leadops/integrations";
+import {
+  type Extractor,
+  MockExtractor,
+  MockMetaLeadSource,
+  MockVoiceAdapter,
+  ScriptedCaller,
+} from "@leadops/integrations";
 import { enrich } from "./enrich";
+import { placeCall, type VoiceDeps } from "./voice-call";
 
 export interface JobContext {
   jobId: string;
@@ -48,6 +55,8 @@ export interface HandlerDeps {
   /** Defaults to synthetic fixtures. */
   leadSource?: LeadSource;
   mail: MailAdapter;
+  /** Defaults to the simulator and the fixed script. */
+  voice?: Partial<VoiceDeps>;
   receiptSigner: ReceiptSigner;
   /** Public base URL used to build the scoped guide download link. */
   appUrl: string;
@@ -58,7 +67,9 @@ export interface HandlerDeps {
 export function createHandlers(deps: HandlerDeps): HandlerRegistry {
   const extractor = deps.extractor ?? new MockExtractor({ recordCalls: false });
   const leadSource = deps.leadSource ?? new MockMetaLeadSource();
+  const voice: VoiceDeps = { voice: new MockVoiceAdapter(), caller: new ScriptedCaller(), ...deps.voice };
   return {
+    "voice.call": (payload, ctx) => placeCall(payload, ctx, voice),
     "import.process": async ({ importId }, ctx) => {
       if (!ctx.workspaceId || !(await processImportChunk(ctx.db, ctx.workspaceId, importId)))
         return { kind: "permanent", error: "import_not_found" };

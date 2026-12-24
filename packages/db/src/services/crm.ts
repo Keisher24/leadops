@@ -24,7 +24,7 @@ import {
   textAnswers,
   transitions,
 } from "@leadops/domain";
-import { and, asc, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Database, Executor } from "../client";
 import { recordAudit } from "../repositories/audit";
 import { enqueueJob, replayDeadJob } from "../repositories/outbox";
@@ -40,6 +40,7 @@ import {
   policyVersion,
   submission,
   user,
+  voiceCall,
   workspace,
 } from "../schema";
 
@@ -139,7 +140,12 @@ export async function backfill(db: Database) {
     }
   }
 }
-export const permission = sql<boolean>`coalesce((select action='grant' from consent_event ce where ce.contact_id=${contact.id} and ce.workspace_id=${lead.workspaceId} and purpose='human_follow_up' order by occurred_at desc,id desc limit 1),false) and not ${contact.suppressed} and not ${contact.identityConflict}`;
+const allowed = (purpose: "human_follow_up" | "ai_calls") =>
+  sql<boolean>`coalesce((select action='grant' from consent_event ce where ce.contact_id=${contact.id} and ce.workspace_id=${lead.workspaceId} and purpose=${sql.raw(`'${purpose}'`)} order by occurred_at desc,id desc limit 1),false) and not ${contact.suppressed} and not ${contact.identityConflict}`;
+/** The team may contact this person. */
+export const permission = allowed("human_follow_up");
+/** An AI may call this person. Always a separate choice from team contact. */
+export const aiPermission = allowed("ai_calls");
 const segment = sql<Segment>`case when ${contact.identityConflict} then 'review' else coalesce(${lead.overrideSegment},${lead.assessment}->>'segment','review') end`;
 /** Paging stops here so no request can scan arbitrarily deep; use views or search instead. */
 export const MAX_QUEUE_PAGE = 499;
@@ -226,6 +232,7 @@ export async function detail(db: Database, a: Staff, id: string) {
       l: lead,
       c: contact,
       permission,
+      aiPermission,
       segment,
       campaign: campaign.name,
       owner: user.name,
@@ -264,15 +271,20 @@ export async function detail(db: Database, a: Staff, id: string) {
     .limit(1);
   return { ...row, history, claims, team, appointment };
 }
+/** Staff, or the worker acting for an approved call. */
+export type Actor = Staff | { workspaceId: string; worker: true };
 export async function log(
   db: Executor,
-  a: Staff,
+  a: Actor,
   leadId: string,
   type: string,
-  note: string,
+  note: string | null,
   details: Record<string, string | null> = {},
 ) {
-  const actor = { workspaceId: a.workspaceId, actorType: "user" as const, actorUserId: a.userId };
+  const actor =
+    "worker" in a
+      ? { workspaceId: a.workspaceId, actorType: "worker" as const }
+      : { workspaceId: a.workspaceId, actorType: "user" as const, actorUserId: a.userId };
   await db.insert(activity).values({ ...actor, leadId, type, note, details });
   await recordAudit(db, { ...actor, action: type, targetType: "lead", targetId: leadId, details });
 }
@@ -393,8 +405,10 @@ export async function change(
       details.field = "timezone";
       details.from = current.zone;
       details.to = value;
-    } else if (kind === "permit" || kind === "revoke") {
-      if (kind === "permit" && !isConsentMethod(value)) return false;
+    } else if (["permit", "revoke", "permit_ai", "revoke_ai"].includes(kind)) {
+      const permit = kind.startsWith("permit");
+      const purpose = kind.endsWith("_ai") ? "ai_calls" : "human_follow_up";
+      if (permit && !isConsentMethod(value)) return false;
       const { contactId } = l;
       const { workspaceId } = a;
       // The contact lock orders this against bookings and edits on the person's other leads.
@@ -410,43 +424,60 @@ export async function change(
           and(
             eq(consentEvent.workspaceId, workspaceId),
             eq(consentEvent.contactId, contactId),
-            eq(consentEvent.purpose, "human_follow_up"),
+            eq(consentEvent.purpose, purpose),
           ),
         )
         .orderBy(desc(consentEvent.occurredAt), desc(consentEvent.id))
         .limit(1);
       const granted = latest?.action === "grant";
-      if (!person || granted === (kind === "permit")) return false;
+      if (!person || granted === permit) return false;
       // An opt-out is final here, and a conflicting identity must be settled first.
-      if (kind === "permit" && (person.suppressed || person.conflict)) return false;
+      if (permit && (person.suppressed || person.conflict)) return false;
       await tx.insert(consentEvent).values({
         workspaceId,
         contactId,
-        purpose: "human_follow_up",
-        action: kind === "permit" ? "grant" : "revoke",
+        purpose,
+        action: permit ? "grant" : "revoke",
         copyVersion: STAFF_CONSENT_VERSION,
-        origin: kind === "permit" ? `staff.${value}` : "staff",
+        origin: permit ? `staff.${value}` : "staff",
         actorUserId: a.userId,
         // Taken after the locks, so the latest decision always sorts last.
         occurredAt: new Date(),
       });
-      if (kind === "permit") {
+      if (permit) {
         details.field = "consent_method";
         details.from = null;
         details.to = value;
-      } else patch.nextActionAt = null;
+      } else {
+        if (kind === "revoke") patch.nextActionAt = null;
+        await cancelWaitingCalls(tx, workspaceId, contactId, "permission_removed");
+      }
     } else if (kind === "suppress") {
       patch.nextActionAt = null;
       await tx
         .update(contact)
         .set({ suppressed: true })
         .where(and(eq(contact.workspaceId, a.workspaceId), eq(contact.id, l.contactId)));
+      await cancelWaitingCalls(tx, a.workspaceId, l.contactId, "suppressed");
     } else if (kind !== "note") return false;
     await tx.update(lead).set(patch).where(scope(a.workspaceId, id));
     if (kind === "verify") await assess(tx, a.workspaceId, id, l.assessment?.submissionId);
     await log(tx, a, id, kind, note, details);
     return true;
   });
+}
+/** Stops AI calls that have not started. The caller holds the contact lock. */
+export async function cancelWaitingCalls(tx: Executor, ws: string, contactId: string, reason: string) {
+  await tx
+    .update(voiceCall)
+    .set({ status: "cancelled", reason, endedAt: new Date() })
+    .where(
+      and(
+        eq(voiceCall.workspaceId, ws),
+        inArray(voiceCall.status, ["requested", "approved"]),
+        sql`${voiceCall.leadId} in (select id from lead where workspace_id = ${ws} and contact_id = ${contactId})`,
+      ),
+    );
 }
 /** Creates a contact, lead and submission without permission; null if the email already exists. */
 export async function addContactLead(

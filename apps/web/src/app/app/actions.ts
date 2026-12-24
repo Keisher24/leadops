@@ -1,5 +1,5 @@
 "use server";
-import { addRows, change, followUp, reserve } from "@leadops/db";
+import { addRows, type CallDecision, change, decideCall, followUp, requestCall, reserve } from "@leadops/db";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
@@ -50,4 +50,15 @@ export async function work(id: string, version: number, zone: string, data: Form
       );
   revalidatePath("/app", "layout");
   redirect(`/app/leads/${id}?${ok ? "saved=1" : book ? "error=slot" : "error=task"}`);
+}
+
+export async function askForCall(leadId: string, data: FormData) {
+  const id = await requestCall(getDb(), await staff(), leadId, String(data.get("scenario") ?? ""));
+  revalidatePath("/app", "layout");
+  redirect(id ? `/app/voice/${id}` : `/app/leads/${encodeURIComponent(leadId)}?error=call`);
+}
+export async function decide(id: string, decision: CallDecision) {
+  const ok = await decideCall(getDb(), await staff(), id, decision);
+  revalidatePath("/app", "layout");
+  redirect(`/app/voice/${encodeURIComponent(id)}${ok ? "" : "?error=1"}`);
 }
