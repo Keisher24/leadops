@@ -1,6 +1,6 @@
 # Implementation status
 
-As of 2026-12-24, M2 merged through [PR #2](https://github.com/Keisher24/leadops/pull/2) at ceeea73. M3 merged at ac36f71 and main CI passed in run 50884684146. M4 merged at c59fd80 and main CI passed in run 50898068087. M5 merged at 1b91d77 and main CI passed in run 50978674405. M6 merged at dd1389f and main CI passed in run 51169004943. M9 merged at 5d7278b and main CI passed in run 51219852620. Lead time zones merged at 129094e ([PR #8](https://github.com/Keisher24/leadops/pull/8)) and main CI passed in run 51628783181. The landing page video merged at 680933a ([PR #9](https://github.com/Keisher24/leadops/pull/9)) and main CI passed in run 51634302045. Recording contact permission is on `feat/record-contact-permission`.
+As of 2026-12-24, M2 merged through [PR #2](https://github.com/Keisher24/leadops/pull/2) at ceeea73. M3 merged at ac36f71 and main CI passed in run 50884684146. M4 merged at c59fd80 and main CI passed in run 50898068087. M5 merged at 1b91d77 and main CI passed in run 50978674405. M6 merged at dd1389f and main CI passed in run 51169004943. M9 merged at 5d7278b and main CI passed in run 51219852620. Lead time zones merged at 129094e ([PR #8](https://github.com/Keisher24/leadops/pull/8)) and main CI passed in run 51628783181. The landing page video merged at 680933a ([PR #9](https://github.com/Keisher24/leadops/pull/9)) and main CI passed in run 51634302045. Recording contact permission merged at 93160e4 ([PR #10](https://github.com/Keisher24/leadops/pull/10)) and main CI passed in run 51636317722.
 
 | Milestone | State | Evidence |
 |---|---|---|
@@ -133,9 +133,9 @@ Follow-up in PR #8: staff can set or correct a lead's time zone, and bookings an
 
 PR #9: the owner's sales video replaces the empty slot on the landing page ([ADR 0009](docs/adr/0009-landing-video.md)).
 
-On `feat/record-contact-permission`: staff can record that a lead agreed to be contacted, and how, or remove that permission. This opens follow-ups and bookings for leads added by hand or CSV. No migration. Local checks passed (148 unit, 97 database, 51 browser and build).
+PR #10: staff can record that a lead agreed to be contacted, and how, or remove that permission. This opens follow-ups and bookings for leads added by hand or CSV. No migration. Local checks passed (148 unit, 97 database, 51 browser and build).
 
-Next: owner review of the permission PR. The planned core is complete. Remaining options are the voice milestones M7 and M8, or preparing for real ads: real offer and assets, hosting ([ADR 0007](docs/adr/0007-portfolio-demo.md) lists the gaps), real email and Meta conversion tracking. A pilot needs a business and its permission. No implementation blockers.
+Next: the owner chooses the direction. The planned core is complete. Remaining options are the voice milestones M7 and M8, or preparing for real ads: real offer and assets, hosting ([ADR 0007](docs/adr/0007-portfolio-demo.md) lists the gaps), real email and Meta conversion tracking. A pilot needs a business and its permission. No implementation blockers.
 
 ## Blockers / owner inputs pending
 
