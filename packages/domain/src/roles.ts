@@ -12,6 +12,7 @@ export const PERMISSIONS = [
   "leads.assign",
   "leads.export",
   "leads.delete",
+  "calls.approve",
   "campaigns.manage",
   "policy.manage",
   "team.manage",

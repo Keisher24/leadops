@@ -14,6 +14,7 @@ describe("loadWebEnv", () => {
     expect(env.MAIL_PROVIDER).toBe("mock");
     expect(env.AI_PROVIDER).toBe("mock");
     expect(env.CALENDAR_PROVIDER).toBe("mock");
+    expect(env.VOICE_PROVIDER).toBe("mock");
     expect(env.LIVE_INTEGRATIONS_ENABLED).toBe(false);
     expect(env.DEMO_MODE).toBe(false);
     expect(env.WORKFLOWS_ENABLED).toBe(true);

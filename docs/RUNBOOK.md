@@ -42,6 +42,12 @@ commit;
 
 **Turning on the live reader** needs owner approval, a Page subscription to `leadgen`, `META_APP_SECRET` and `META_VERIFY_TOKEN` in web, and `META_PROVIDER=graph`, `META_ACCESS_TOKEN` and `LIVE_INTEGRATIONS_ENABLED=true` in the worker. Test one lead with Meta's testing tool first; this path has never run against a real Page. Meta retries unacknowledged events for up to 36 hours, so a longer outage loses events, which then need a manual export from Meta.
 
+## AI calls
+
+- **Needs a check** on the Voice page: the provider did not confirm the call, or the worker stopped during it. The person may have been reached, so nothing is redialled. Check what happened, then close it as an owner.
+- **Approved but not starting:** it waits for calling hours, for the call in progress, or for the limit of 20 in 24 hours. The page shows the planned time. Also check that the worker is running.
+- **Stop all calls:** set `WORKFLOWS_ENABLED=false` and restart the worker. This stops every background job.
+
 ## Database
 
 - **Outage:** the funnel returns 5xx and the browser keeps the answers, so the same submission can be retried safely with its key. The worker reconnects by itself.

@@ -15,3 +15,4 @@ export * from "./source-mapping";
 export * from "./stages";
 export * from "./submission";
 export * from "./time-zones";
+export * from "./voice";

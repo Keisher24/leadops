@@ -28,6 +28,42 @@ export function TimeZoneOptions({ prefix = "" }: { prefix?: string }) {
   ));
 }
 
+/** How and when someone agreed. `kind` decides which permission is recorded. */
+export function PermissionFields({ kind }: { kind: "permit" | "permit_ai" }) {
+  return (
+    <>
+      <label>
+        How did they agree?
+        <select
+          required
+          name="action"
+          defaultValue=""
+          className="mt-1 w-full rounded-lg border border-muted-foreground bg-background p-2"
+        >
+          <option value="" disabled>
+            Choose one
+          </option>
+          {Object.entries(CONSENT_METHODS).map(([value, label]) => (
+            <option key={value} value={`${kind}|${value}`}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label htmlFor={`${kind}-note`}>
+        When, and what did they say?
+        <Input
+          id={`${kind}-note`}
+          required
+          name="note"
+          maxLength={1000}
+          className="mt-1 border-muted-foreground"
+        />
+      </label>
+    </>
+  );
+}
+
 export async function WorkPanel({
   actor,
   row,
@@ -80,29 +116,7 @@ export async function WorkPanel({
           email.
         </p>
         <form action={update.bind(null, l.id, l.version)} className="grid min-w-0 gap-3">
-          <label>
-            How did they agree?
-            <select required name="action" defaultValue="" className={select}>
-              <option value="" disabled>
-                Choose one
-              </option>
-              {Object.entries(CONSENT_METHODS).map(([value, label]) => (
-                <option key={value} value={`permit|${value}`}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label htmlFor="permission-note">
-            When, and what did they say?
-            <Input
-              id="permission-note"
-              required
-              name="note"
-              maxLength={1000}
-              className="mt-1 border-muted-foreground"
-            />
-          </label>
+          <PermissionFields kind="permit" />
           <Button type="submit">Save permission</Button>
         </form>
       </section>

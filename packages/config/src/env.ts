@@ -28,6 +28,7 @@ const baseSchema = z.object({
   MAIL_PROVIDER: providerMode.default("mock"),
   AI_PROVIDER: providerMode.default("mock"),
   CALENDAR_PROVIDER: providerMode.default("mock"),
+  VOICE_PROVIDER: providerMode.default("mock"),
   /** `graph` reads real leads and also needs LIVE_INTEGRATIONS_ENABLED and META_ACCESS_TOKEN. */
   META_PROVIDER: z.enum(["mock", "graph"]).default("mock"),
 });
@@ -89,6 +90,7 @@ function assertProviderGuard(env: BaseEnv): void {
     MAIL_PROVIDER: env.MAIL_PROVIDER,
     AI_PROVIDER: env.AI_PROVIDER,
     CALENDAR_PROVIDER: env.CALENDAR_PROVIDER,
+    VOICE_PROVIDER: env.VOICE_PROVIDER,
     META_PROVIDER: env.META_PROVIDER,
   };
   const live = Object.entries(providers).filter(([, mode]) => mode !== "mock");

@@ -40,6 +40,7 @@ export function AppHeader({
           </Link>
           <Link href="/app/leads">Leads</Link>
           <Link href="/app/pipeline">Pipeline</Link>
+          <Link href="/app/voice">Voice</Link>
           <Link href="/app/dashboard" className="hidden sm:block">
             Dashboard
           </Link>

@@ -28,6 +28,7 @@ import { moment } from "@/lib/format";
 import { authorizeRequest } from "@/lib/server/actor";
 import { getDb } from "@/lib/server/db";
 import { update } from "../../actions";
+import { CallPanel } from "./call-panel";
 import { TimeZoneOptions, WorkPanel } from "./work-panel";
 
 function Rows({ rows }: { rows: Array<{ id: string; label: string; text: string }> }) {
@@ -92,7 +93,9 @@ export default async function Page({
             ? "Booking unavailable. Check permission and choose a fresh time below."
             : q.error === "task"
               ? "Follow-up not saved. Check permission and use a future, unambiguous local time."
-              : "Change rejected. Refresh and check the current stage and reason."}
+              : q.error === "call"
+                ? "AI call not requested. Check what is missing under AI call."
+                : "Change rejected. Refresh and check the current stage and reason."}
         </p>
       ) : q.saved ? (
         <p role="status">Change saved</p>
@@ -186,7 +189,7 @@ export default async function Page({
             {Object.keys(l.verified).length ? (
               <Rows rows={answerRows(l.verified)} />
             ) : (
-              "No facts verified by staff yet."
+              "Nothing confirmed by staff or on a call yet."
             )}
           </section>
           <section>
@@ -203,6 +206,7 @@ export default async function Page({
         </div>
         <div id="lead-actions" className="scroll-mt-20 space-y-5">
           <WorkPanel actor={d.actor} row={r} />
+          <CallPanel actor={d.actor} row={r} />
           {can(d.actor.role, "leads.write") && (
             <section>
               <h2>Update lead</h2>
@@ -216,6 +220,7 @@ export default async function Page({
                     )}
                     {!l.assignedUserId && <option value="claim">Claim lead</option>}
                     {r.permission && <option value="revoke">Remove permission to contact</option>}
+                    {r.aiPermission && <option value="revoke_ai">Remove permission for AI calls</option>}
                     {!c.suppressed && <option value="suppress">Mark do not contact</option>}
                     {can(d.actor.role, "leads.assign") && (
                       <optgroup label="Assignment">

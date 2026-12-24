@@ -30,6 +30,18 @@ The local mock uses limited sentence patterns. Staff should verify budget and pu
    To close the deal, use **Update lead → Move to Won** or **Move to Lost**, before or after the meeting. Lost frees an upcoming time. Won is final.
 5. On a separate lead, use **Mark do not contact** to suppress outreach. Suppression also blocks pending confirmations.
 
+## AI calls (simulated)
+
+No phone rings and no AI model runs. A fixed script talks to a practice lead you choose.
+
+1. Submit the [demo form](http://localhost:3000/f/agency-guide) with a phone number and "Not sure yet" as the budget. Tick both the team and the AI assistant permissions.
+2. Sign in as owner and open the lead. Under **AI call**, choose **Vague at first, then books** and request the call. A setter can request one too, but only an owner can approve.
+3. Approve it. Outside weekdays 9 am to 6 pm on the lead's clock, use **Run practice call now**. The page updates by itself while the worker is running.
+4. Read the transcript. The budget is saved, "maybe" is not accepted as a yes, and the meeting appears on the lead.
+5. Try **Says stop calling** with another lead. The lead becomes do not contact and cannot be called again.
+
+Each person can have two AI calls, so use a new lead after that.
+
 ## Dashboard, import and Meta leads
 
 1. Open [/app/dashboard](http://localhost:3000/app/dashboard) as any role. Filter by date, campaign or assignee. Rates show their counts, and N/A means there is nothing to divide by.

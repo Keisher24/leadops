@@ -10,7 +10,7 @@ import type { Database, Executor } from "../client";
 import { recordAudit } from "../repositories/audit";
 import { enqueueJob } from "../repositories/outbox";
 import { activity, booking, contact, lead } from "../schema";
-import { log, permission, type Staff } from "./crm";
+import { type Actor, log, permission, type Staff } from "./crm";
 
 const week = 7 * 86400000;
 const context = (workspaceId: string, key: string) => ({
@@ -22,10 +22,14 @@ const context = (workspaceId: string, key: string) => ({
 });
 
 export async function available(db: Database, a: Staff, zone: string) {
-  if (!can(a.role, "leads.write")) return [];
+  return can(a.role, "leads.write") ? openSlots(db, a.workspaceId, zone) : [];
+}
+
+/** Open times in the next seven days. Callers check access first. */
+export async function openSlots(db: Executor, workspaceId: string, zone: string) {
   const from = new Date(),
     to = new Date(+from + week);
-  const result = await new MockCalendarAdapter().listSlots(context(a.workspaceId, "availability"), {
+  const result = await new MockCalendarAdapter().listSlots(context(workspaceId, "availability"), {
     fromUtc: from.toISOString(),
     toUtc: to.toISOString(),
     timeZone: zone,
@@ -35,9 +39,7 @@ export async function available(db: Database, a: Staff, zone: string) {
   const taken = await db
     .select({ start: booking.startsAt })
     .from(booking)
-    .where(
-      and(eq(booking.workspaceId, a.workspaceId), gte(booking.startsAt, from), lt(booking.startsAt, to)),
-    );
+    .where(and(eq(booking.workspaceId, workspaceId), gte(booking.startsAt, from), lt(booking.startsAt, to)));
   const busy = new Set(taken.map((t) => t.start.toISOString()));
   return result.value.filter((s) => !busy.has(s.startUtc));
 }
@@ -67,7 +69,7 @@ export function allowsTask(stage: PipelineStage) {
   return !["lost", "disqualified", "won", "booked"].includes(stage);
 }
 
-async function lockedLead(tx: Executor, ws: string, id: string) {
+export async function lockedLead(tx: Executor, ws: string, id: string) {
   const scope = and(eq(lead.workspaceId, ws), eq(lead.id, id));
   const [row] = await tx
     .select({ l: lead, c: contact })
@@ -171,46 +173,70 @@ export async function reserve(
       return !!prior && prior.timeZone === zone && slotId === `mock_slot_${prior.startsAt.toISOString()}`;
     }
     if (!canBook(row.l.stage)) return false;
-    // Pure in-process simulator only. PostgreSQL arbitrates reservations across instances.
-    const ctx = context(workspaceId, `${id}:${version}`);
-    const result = await new MockCalendarAdapter().reserveOrBook(ctx, { slotId, leadId: id, timeZone: zone });
-    if (result.kind !== "success" || result.value.status !== "confirmed" || !result.value.simulated)
-      return false;
-    const startsAt = new Date(result.value.startUtc);
-    if (+startsAt + 1800000 > Date.now() + week) return false;
-    const [saved] = await tx
-      .insert(booking)
-      .values({
-        workspaceId,
-        leadId: id,
-        leadVersion: version,
-        providerId: result.value.bookingId,
-        startsAt,
-        timeZone: zone,
-      })
-      .onConflictDoNothing()
-      .returning();
-    if (!saved) return false;
-    await tx
-      .update(lead)
-      .set({ stage: "booked", version: version + 1, nextActionAt: null })
-      .where(row.scope);
-    await log(tx, a, id, "booked", "Prospect agreed to this time and time zone (simulation).", {
-      from: row.l.stage,
-      to: "booked",
-      start: result.value.startUtc,
+    return !!(await bookSlot(
+      tx,
+      a,
+      row,
+      slotId,
       zone,
-      bookingId: saved.id,
-    });
-    await enqueueJob(tx, {
-      type: "booking.confirm",
-      workspaceId,
-      payload: { bookingId: saved.id },
-      dedupeKey: saved.id,
-      correlationId: saved.id,
-    });
-    return true;
+      "Prospect agreed to this time and time zone (simulation).",
+    ));
   });
+}
+
+/**
+ * Books one time for a locked lead and queues its confirmation. Callers have already checked
+ * access, permission, stage and that the person agreed. Null when the time is not available.
+ */
+export async function bookSlot(
+  tx: Executor,
+  a: Actor,
+  row: NonNullable<Awaited<ReturnType<typeof lockedLead>>>,
+  slotId: string,
+  zone: string,
+  note: string,
+) {
+  const { workspaceId } = a;
+  const { id, version } = row.l;
+  // Pure in-process simulator only. PostgreSQL arbitrates reservations across instances.
+  const ctx = context(workspaceId, `${id}:${version}`);
+  const result = await new MockCalendarAdapter().reserveOrBook(ctx, { slotId, leadId: id, timeZone: zone });
+  if (result.kind !== "success" || result.value.status !== "confirmed" || !result.value.simulated)
+    return null;
+  const startsAt = new Date(result.value.startUtc);
+  if (+startsAt + 1800000 > Date.now() + week) return null;
+  const [saved] = await tx
+    .insert(booking)
+    .values({
+      workspaceId,
+      leadId: id,
+      leadVersion: version,
+      providerId: result.value.bookingId,
+      startsAt,
+      timeZone: zone,
+    })
+    .onConflictDoNothing()
+    .returning();
+  if (!saved) return null;
+  await tx
+    .update(lead)
+    .set({ stage: "booked", version: version + 1, nextActionAt: null })
+    .where(row.scope);
+  await log(tx, a, id, "booked", note, {
+    from: row.l.stage,
+    to: "booked",
+    start: result.value.startUtc,
+    zone,
+    bookingId: saved.id,
+  });
+  await enqueueJob(tx, {
+    type: "booking.confirm",
+    workspaceId,
+    payload: { bookingId: saved.id },
+    dedupeKey: saved.id,
+    correlationId: saved.id,
+  });
+  return saved;
 }
 
 // A local confirmation receipt is the entire simulated effect. No network or PII in the outbox.
