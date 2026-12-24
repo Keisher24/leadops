@@ -17,6 +17,7 @@ import {
   salesStage,
   segments,
   sourceLabel,
+  timeZoneLabel,
   transitions,
 } from "@leadops/domain";
 import Link from "next/link";
@@ -27,7 +28,7 @@ import { moment } from "@/lib/format";
 import { authorizeRequest } from "@/lib/server/actor";
 import { getDb } from "@/lib/server/db";
 import { update } from "../../actions";
-import { WorkPanel } from "./work-panel";
+import { TimeZoneOptions, WorkPanel } from "./work-panel";
 
 function Rows({ rows }: { rows: Array<{ id: string; label: string; text: string }> }) {
   return (
@@ -75,7 +76,8 @@ export default async function Page({
         </p>
         <p className="mt-2 text-muted-foreground">
           {STAGE_LABELS[salesStage(l.stage)]} · {r.owner ?? "Unassigned"} · Human follow-up{" "}
-          {c.suppressed ? "suppressed" : r.permission ? "permitted" : "blocked"} · {r.campaign}
+          {c.suppressed ? "suppressed" : r.permission ? "permitted" : "blocked"} · {r.campaign} ·{" "}
+          {c.timeZone ? timeZoneLabel(c.timeZone) : "Time zone unknown"}
         </p>
         <a
           href="#lead-actions"
@@ -248,6 +250,7 @@ export default async function Page({
                       ))}
                       <option value="override|">Restore automatic ranking</option>
                     </optgroup>
+                    <TimeZoneOptions prefix="Time zone · " />
                     {fields.map((f) => (
                       <optgroup key={f.id} label={f.label}>
                         {f.options.map((o) => (

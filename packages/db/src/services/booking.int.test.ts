@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, expect, it } from "vitest";
-import { activity, booking, lead, membership, outboxJob } from "../schema";
+import { activity, booking, contact, lead, membership, outboxJob } from "../schema";
 import { DEMO_WORKSPACE_SLUG, seedDemoData } from "../seed";
 import { createTestDb, truncateAll } from "../testing";
 import { available, followUp, reserve, simulateConfirmation } from "./booking";
@@ -120,6 +120,34 @@ it("records a win or loss before the meeting, and a loss frees the time", async 
   if (!kept) throw Error("booking missing");
   await simulateConfirmation(db, a.workspaceId, kept.id);
   expect((await detail(db, a, sam))?.appointment?.confirmation).toBe("simulated");
+});
+it("lets staff add a missing time zone, then book on that clock", async () => {
+  const id = (await detail(db, a, alex))?.c.id ?? "";
+  await db.update(contact).set({ timeZone: null }).where(eq(contact.id, id));
+  await qualify(alex);
+  expect(await reserve(db, a, alex, 3, slot, zone, true)).toBe(false);
+  const set = (who: Staff, value: string, note = "Asked on the call", v = 3) =>
+    change(db, who, alex, v, "timezone", value, note);
+  const west = "America/Vancouver";
+  for (const bad of ["", "Europe/London", "Mars/Base"]) expect(await set(a, bad)).toBe(false);
+  expect(await set(other, west)).toBe(false);
+  expect(await set({ ...a, role: "reviewer" }, west)).toBe(false);
+  expect(await set(a, west, " ")).toBe(false);
+  expect(await set(a, west)).toBe(true);
+  expect(await set(a, west, "Again", 4)).toBe(false);
+  const row = await detail(db, a, alex);
+  expect(row?.c.timeZone).toBe(west);
+  expect(row?.history.find((h) => h.event.type === "timezone")?.event.details).toEqual({
+    field: "timezone",
+    from: null,
+    to: west,
+  });
+  // A page opened before the change still carries the old clock and is refused.
+  expect(await reserve(db, a, alex, 4, slot, zone, true)).toBe(false);
+  expect(await reserve(db, a, alex, 4, slot, west, true)).toBe(true);
+  const start = (await detail(db, a, alex))?.appointment?.startsAt;
+  expect(await set(a, zone, "They moved", 5)).toBe(true);
+  expect((await detail(db, a, alex))?.appointment).toMatchObject({ startsAt: start, timeZone: west });
 });
 it("withholds queued confirmation after suppression", async () => {
   await qualify(alex);

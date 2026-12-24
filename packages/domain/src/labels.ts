@@ -38,6 +38,7 @@ const EVENTS: Record<string, string> = {
   assign: "Assignment changed",
   claim: "Lead claimed",
   verify: "Fact verified",
+  timezone: "Time zone set",
   suppress: "Marked do not contact",
   retry: "Text review retried",
   schedule: "Follow-up scheduled",

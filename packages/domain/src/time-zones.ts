@@ -36,6 +36,9 @@ export function timeZoneGroups(countries: readonly TimeZoneCountry[]) {
   }));
 }
 
+export const isOfferedTimeZone = (zone: string) =>
+  timeZoneGroups(TIME_ZONE_COUNTRIES).some((g) => g.zones.some((z) => z.value === zone));
+
 /** "Eastern (Toronto, Montreal)", or the plain zone name for one that is not offered. */
 export function timeZoneLabel(zone: string): string {
   for (const group of timeZoneGroups(TIME_ZONE_COUNTRIES)) {

@@ -1,6 +1,6 @@
 {
   "checks": [
-    ["Automated tests", "146 unit, 95 database, 48 browser"],
+    ["Automated tests", "147 unit, 96 database, 49 browser"],
     ["10,000 submissions at 20 per second", "95% answered within 21 ms, none lost"],
     ["20 people using a list of 101,352 leads", "95% of requests within 174 ms"],
     ["10,000 jobs with the worker killed partway", "Each guide sent once"],
