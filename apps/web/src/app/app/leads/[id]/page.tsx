@@ -215,6 +215,7 @@ export default async function Page({
                       <option value="retry">Retry text review</option>
                     )}
                     {!l.assignedUserId && <option value="claim">Claim lead</option>}
+                    {r.permission && <option value="revoke">Remove permission to contact</option>}
                     {!c.suppressed && <option value="suppress">Mark do not contact</option>}
                     {can(d.actor.role, "leads.assign") && (
                       <optgroup label="Assignment">

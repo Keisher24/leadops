@@ -39,6 +39,8 @@ const EVENTS: Record<string, string> = {
   claim: "Lead claimed",
   verify: "Fact verified",
   timezone: "Time zone set",
+  permit: "Permission to contact recorded",
+  revoke: "Permission to contact removed",
   suppress: "Marked do not contact",
   retry: "Text review retried",
   schedule: "Follow-up scheduled",
@@ -68,6 +70,7 @@ const ANSWERS: Record<string, string> = {
   desired_outcome: "Hoped-for result",
   timezone: "Time zone",
   contact_permissions: "Agreed to",
+  consent_method: "How they agreed",
 };
 
 const PURPOSES: Record<string, string> = {
@@ -75,6 +78,17 @@ const PURPOSES: Record<string, string> = {
   ai_calls: "AI calls",
   marketing_email: "marketing email",
 };
+
+/** How a lead told staff they agree to be contacted. Stored with the permission record. */
+export const CONSENT_METHODS = {
+  phone_call: "On a phone call",
+  message: "By email or message",
+  in_person: "In person",
+  signed_form: "On a signed form",
+} as const;
+export type ConsentMethod = keyof typeof CONSENT_METHODS;
+export const isConsentMethod = (value: string): value is ConsentMethod =>
+  Object.hasOwn(CONSENT_METHODS, value);
 
 /** "buy_timeline" to "Buy timeline". */
 export function humanize(code: string): string {
@@ -98,6 +112,7 @@ export function answerText(id: string, value: unknown): string | null {
   }
   if (typeof value === "number" || typeof value === "boolean") return String(value);
   if (typeof value !== "string" || !value.trim()) return null;
+  if (id === "consent_method" && isConsentMethod(value)) return CONSENT_METHODS[value];
   if (question?.type === "timezone") return timeZoneLabel(value);
   return option(value) ?? value;
 }

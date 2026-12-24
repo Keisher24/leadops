@@ -34,7 +34,10 @@ export function Intake({ canExport, children }: { canExport: boolean; children: 
           </a>
         )}
       </div>
-      <p className="text-sm">These leads have no follow-up permission. No guide will be sent.</p>
+      <p className="text-sm">
+        These leads start without permission to contact. Once someone agrees, record it on their lead page. No
+        guide will be sent.
+      </p>
       <div className="grid items-start gap-5 text-sm md:grid-cols-2 [&_section]:min-w-0 [&_section]:rounded-xl [&_section]:border [&_section]:p-5 [&_h2]:mb-4 [&_h2]:text-lg [&_h2]:font-semibold">
         <section>
           <h2>One lead</h2>

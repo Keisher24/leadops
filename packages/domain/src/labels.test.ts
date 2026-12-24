@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { answerRows, attributionRows, eventChange, eventDue, eventLabel, sourceLabel } from "./labels";
+import {
+  answerRows,
+  attributionRows,
+  eventChange,
+  eventDue,
+  eventLabel,
+  isConsentMethod,
+  sourceLabel,
+} from "./labels";
 
 describe("staff-facing labels", () => {
   it("shows answers in form order as option labels and skips blanks", () => {
@@ -35,6 +43,15 @@ describe("staff-facing labels", () => {
     const change = { field: "timezone", from: null, to: "America/Vancouver" };
     expect(eventLabel("timezone")).toBe("Time zone set");
     expect(eventChange("timezone", change)).toBe("Time zone: Pacific (Vancouver)");
+  });
+
+  it("describes recorded permission in words", () => {
+    const change = { field: "consent_method", from: null, to: "phone_call" };
+    expect(eventLabel("permit")).toBe("Permission to contact recorded");
+    expect(eventChange("permit", change)).toBe("How they agreed: On a phone call");
+    expect(eventChange("revoke", {})).toBeNull();
+    expect(isConsentMethod("phone_call")).toBe(true);
+    expect(isConsentMethod("constructor")).toBe(false);
   });
 
   it("says when no permission was given and keeps values the form does not know", () => {

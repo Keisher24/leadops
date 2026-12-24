@@ -1,5 +1,6 @@
 import { allowsTask, available, type detail, outcomes, type Staff } from "@leadops/db";
 import {
+  CONSENT_METHODS,
   can,
   canBook,
   eventLabel,
@@ -69,6 +70,43 @@ export async function WorkPanel({
     );
   }
   if (!allowsTask(l.stage) && !finishedMeeting) return null;
+  if (write && !row.permission && !c.suppressed && !c.identityConflict)
+    return (
+      <section>
+        <h2>Record permission to contact</h2>
+        <p className="mb-3 text-muted-foreground">
+          This lead has not agreed to be contacted, so follow-ups and bookings are off. If they have told you
+          yes, record it here. Don’t assume it. This covers contact from your team, not AI calls or marketing
+          email.
+        </p>
+        <form action={update.bind(null, l.id, l.version)} className="grid min-w-0 gap-3">
+          <label>
+            How did they agree?
+            <select required name="action" defaultValue="" className={select}>
+              <option value="" disabled>
+                Choose one
+              </option>
+              {Object.entries(CONSENT_METHODS).map(([value, label]) => (
+                <option key={value} value={`permit|${value}`}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label htmlFor="permission-note">
+            When, and what did they say?
+            <Input
+              id="permission-note"
+              required
+              name="note"
+              maxLength={1000}
+              className="mt-1 border-muted-foreground"
+            />
+          </label>
+          <Button type="submit">Save permission</Button>
+        </form>
+      </section>
+    );
   if (row.permission && !zone && write)
     return (
       <section>
@@ -110,7 +148,7 @@ export async function WorkPanel({
             : c.identityConflict
               ? "Resolve the identity conflict before follow-up."
               : !row.permission
-                ? "This lead has not agreed to be contacted, so calls and bookings are off. They can agree by sending the landing page form."
+                ? "This lead has not agreed to be contacted, so calls and bookings are off."
                 : "Their time zone is missing."}
         </p>
       </section>
