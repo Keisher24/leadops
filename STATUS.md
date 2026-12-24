@@ -1,6 +1,6 @@
 # Implementation status
 
-As of 2026-12-22, M2 merged through [PR #2](https://github.com/Keisher24/leadops/pull/2) at ceeea73. M3 merged at ac36f71 and main CI passed in run 50884684146. M4 merged at c59fd80 and main CI passed in run 50898068087. M5 merged at 1b91d77 and main CI passed in run 50978674405. M6 merged at dd1389f and main CI passed in run 51169004943. M9 merged at 5d7278b and main CI passed in run 51219852620. Lead time zones are on `feat/lead-time-zones`.
+As of 2026-12-22, M2 merged through [PR #2](https://github.com/Keisher24/leadops/pull/2) at ceeea73. M3 merged at ac36f71 and main CI passed in run 50884684146. M4 merged at c59fd80 and main CI passed in run 50898068087. M5 merged at 1b91d77 and main CI passed in run 50978674405. M6 merged at dd1389f and main CI passed in run 51169004943. M9 merged at 5d7278b and main CI passed in run 51219852620. Lead time zones merged at 129094e ([PR #8](https://github.com/Keisher24/leadops/pull/8)) and main CI passed in run 51628783181. The landing page video is on `feat/landing-vsl`.
 
 | Milestone | State | Evidence |
 |---|---|---|
@@ -19,7 +19,7 @@ As of 2026-12-22, M2 merged through [PR #2](https://github.com/Keisher24/leadops
 
 - **Public funnel (`/f/[slug]`):** an original, responsive landing page:
   - Offer, contents, audience, how it works, FAQ and privacy footer.
-  - An explicitly labelled **demo video slot** with no fake play control, plus a full transcript.
+  - A sales video with captions and a full transcript (a labelled empty slot until 2026-12-24).
   - No fake claims, testimonials, timers or third-party trackers.
 - **Questionnaire (`/f/[slug]/apply`):** a multi-step form generated from the published form version.
   - Progress indicator, inline validation from the shared domain validator, and focus moved to each step heading.
@@ -58,7 +58,7 @@ CI results: see the PR checks.
 
 - **Rate limiting:** in memory, per process, keyed on `X-Forwarded-For`. It adds abuse friction but is not a security boundary.
 - **Mock mail:** its idempotency ledger is in memory (see ADR 0002), and no real email is sent anywhere.
-- **Placeholder content:** demo video slot (no video yet) and a demo PDF, until the owner supplies assets.
+- **Placeholder content:** a demo PDF, until the owner supplies one. The owner supplied the landing page video on 2026-12-24.
 - **One lead magnet:** campaigns don't choose their own yet; that comes with campaign settings.
 - **Load targets:** not measured yet (M6).
 
@@ -129,13 +129,15 @@ Signed Meta lead webhooks with fixtures, background CSV import with column match
 
 A recorded demo, a live script, a shorter README with a system diagram, design decisions and a hosting decision are ready. `pnpm env:setup` creates local secrets. Lead pages now use plain wording, list filters live in the URL and demo leads have a staff history. After owner testing, the form takes several goals and offers only Canadian and US time zones. Booked leads can be marked Won or Lost before the meeting, and Lost frees the time. No migrations. Existing databases need `pnpm db:reset` to get the new form and demo data. Local checks passed (146 unit, 95 database, 48 browser, build and both evals). A clean install following the README worked.
 
-Follow-up on `feat/lead-time-zones`: staff can set or correct a lead's time zone, and bookings and follow-ups show the staff member's clock beside the lead's. No migration. Local checks passed (147 unit, 96 database, 49 browser and build). The demo video was not remade for this.
+Follow-up in PR #8: staff can set or correct a lead's time zone, and bookings and follow-ups show the staff member's clock beside the lead's. No migration. Local checks passed (147 unit, 96 database, 49 browser and build). The demo video was not remade for this.
 
-Next: owner review of that PR. The planned core is complete. Leads added by hand or CSV have no contact permission, and staff cannot record one yet. Remaining options are the voice milestones M7 and M8, or preparing for real ads: real offer and assets, hosting ([ADR 0007](docs/adr/0007-portfolio-demo.md) lists the gaps), real email and Meta conversion tracking. A pilot needs a business and its permission. No implementation blockers.
+On `feat/landing-vsl`: the owner's sales video replaces the empty slot on the landing page ([ADR 0009](docs/adr/0009-landing-video.md)).
+
+Next: owner review of the video PR. The planned core is complete. Leads added by hand or CSV have no contact permission, and staff cannot record one yet. Remaining options are the voice milestones M7 and M8, or preparing for real ads: real offer and assets, hosting ([ADR 0007](docs/adr/0007-portfolio-demo.md) lists the gaps), real email and Meta conversion tracking. A pilot needs a business and its permission. No implementation blockers.
 
 ## Blockers / owner inputs pending
 
-Final offer, target ICP, logo/colors, VSL (captioned), lead magnet PDF, qualification cutoffs, privacy/contact wording, desired hosting/providers. Fictional demo content is used until they arrive. The crafted-ui design skill was applied. No production claims or outbound activity.
+Final offer, target ICP, logo/colors, lead magnet PDF, qualification cutoffs, privacy/contact wording, desired hosting/providers. Fictional demo content is used until they arrive. The crafted-ui design skill was applied. No production claims or outbound activity.
 
 ## Resume
 

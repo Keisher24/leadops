@@ -13,6 +13,30 @@ import {
 import { ROLE_STATE } from "./helpers";
 
 test.describe("prospect funnel", () => {
+  test("the sales video streams, and its captions match the transcript", async ({ page, request }) => {
+    const requested: string[] = [];
+    page.on("request", (r) => requested.push(new URL(r.url()).pathname));
+    await page.goto(`/f/${SLUG}`, { waitUntil: "networkidle" });
+    const src = (await page.locator("video").getAttribute("src")) ?? "";
+    expect(requested).not.toContain(src); // Nothing heavy loads before play.
+    const part = await request.get(src, { headers: { Range: "bytes=0-99" } });
+    expect(part.status()).toBe(206);
+    expect(part.headers()["content-type"]).toBe("video/mp4");
+    const vtt = await (await request.get((await page.locator("track").getAttribute("src")) ?? "")).text();
+    const words = (text: string) => text.replace(/\s+/g, " ").trim();
+    const spoken = vtt.split("\n").filter((line) => line && line !== "WEBVTT" && !line.includes("-->"));
+    const transcript = await page.locator("[data-transcript] p").allTextContents();
+    expect(words(spoken.join(" "))).toBe(words(transcript.join(" ")));
+    // Each state is driven by the browser's own media events, which need no video codec.
+    await page.locator("video").evaluate((v) => v.dispatchEvent(new Event("ended")));
+    await expect(page.locator("figure").getByRole("link", { name: "Claim your free PDF" })).toHaveAttribute(
+      "href",
+      `/f/${SLUG}/apply`,
+    );
+    await page.locator("video").evaluate((v) => v.dispatchEvent(new Event("error")));
+    await expect(page.locator("figure").getByRole("alert")).toContainText("transcript is below");
+  });
+
   test("phone: landing -> questionnaire -> thanks with PDF, no PII in the URL, lead in CRM", async ({
     browser,
   }) => {
@@ -24,7 +48,7 @@ test.describe("prospect funnel", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: /Know which leads are worth a call/ }),
     ).toBeVisible();
-    await expect(page.getByText("Video slot · demo")).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Play video/ })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Video transcript" })).toBeAttached();
     await page.getByRole("link", { name: "Claim your free PDF" }).first().click();
     await expect(page).toHaveURL(new RegExp(`/f/${SLUG}/apply$`));

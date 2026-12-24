@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AttributionCapture } from "@/components/funnel/attribution-capture";
-import { DemoVsl } from "@/components/funnel/demo-vsl";
+import { SalesVideo } from "@/components/funnel/sales-video";
 import { buttonVariants } from "@/components/ui/button";
 import { loadFunnel } from "@/lib/server/funnel";
 import { cn } from "@/lib/utils";
@@ -33,6 +33,15 @@ const chapters = [
     title: "Measure with denominators",
     body: "Report 12 of 40, not '30%'. Show N/A for an empty denominator instead of a misleading zero.",
   },
+];
+
+/** Word for word what the video says. The captions in public/vsl must match. */
+const transcript = [
+  "If you run a small service business, you probably know the feeling: an enquiry comes in, you jump on a call, and fifteen minutes later, it's clear it was never going to work. Wrong budget, wrong timing, or the person you're speaking to can't make the decision.",
+  "This guide is about avoiding that, without becoming cold or pushy. The first idea is to separate two questions that usually get blended together. Fit: can we actually help this business? And readiness: is now the right time, and is this the right person?",
+  'The second idea is to ask questions that produce evidence. Budget ranges instead of an open number. A clear "not sure yet" option. And only the questions you\'ll genuinely use.',
+  "Third: deliver what you promised, quickly, and follow up only in the ways people agreed to. And fourth: measure honestly, with the denominator next to every rate.",
+  "The guide is free, and takes about ten minutes to read. If you'd like a copy, answer a few short questions and it's yours, with no call required.",
 ];
 
 const steps = [
@@ -90,7 +99,7 @@ export default async function FunnelLandingPage({ params }: PageProps<"/f/[slug]
             <p className="text-sm text-muted-foreground">About 2 minutes · no payment · no call required</p>
           </div>
         </div>
-        <DemoVsl transcriptId="transcript" />
+        <SalesVideo slug={funnel.slug} transcriptId="transcript" />
       </section>
 
       <section aria-labelledby="inside" className="border-t">
@@ -161,30 +170,10 @@ export default async function FunnelLandingPage({ params }: PageProps<"/f/[slug]
           <h2 id="transcript" className="scroll-mt-6 text-2xl font-semibold tracking-tight">
             Video transcript
           </h2>
-          <p className="text-sm text-muted-foreground">Demo script for the video slot above.</p>
-          <div className="flex flex-col gap-4 leading-relaxed text-pretty">
-            <p>
-              If you run a small service business, you probably know the feeling: an enquiry comes in, you
-              jump on a call, and fifteen minutes later it's clear it was never going to work. Wrong budget,
-              wrong timing, or the person you're speaking to can't make the decision.
-            </p>
-            <p>
-              This guide is about avoiding that, without becoming cold or pushy. The first idea is to separate
-              two questions that usually get blended together. Fit: can we actually help this business? And
-              readiness: is now the right time, and is this the right person?
-            </p>
-            <p>
-              The second idea is to ask questions that produce evidence. Budget ranges instead of an open
-              number. A clear "not sure yet" option. And only the questions you'll genuinely use.
-            </p>
-            <p>
-              Third: deliver what you promised, quickly, and follow up only in the ways people agreed to. And
-              fourth: measure honestly, with the denominator next to every rate.
-            </p>
-            <p>
-              The guide is free and takes about ten minutes to read. If you'd like a copy, answer a few short
-              questions and it's yours, with no call required.
-            </p>
+          <div data-transcript className="flex flex-col gap-4 leading-relaxed text-pretty">
+            {transcript.map((text) => (
+              <p key={text}>{text}</p>
+            ))}
           </div>
         </div>
       </section>
