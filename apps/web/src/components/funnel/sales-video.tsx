@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 
-const FILE = "/vsl/qualified-lead-playbook";
+const FILE = "/vsl/guide-video";
 
 /**
  * The sales video, served from this site so no third party sees the visitor. Nothing but the

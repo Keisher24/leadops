@@ -6,6 +6,8 @@
 
 **When it ends** the page shows the real **Claim your free PDF** button, because the closing scene contains a picture of a button that cannot be clicked.
 
-**Limits.** Every campaign shows the same video, like the rest of the page copy. Before heavy ad traffic, move the file to a CDN or object storage. The narration is a synthetic voice. The music is CC0 ("The Lucky Ticket" by Antenalosmusic). The owner confirms rights to the sound effects.
+**Limits.** Every campaign shows the same video, like the rest of the page copy. Before heavy ad traffic, move the file to a CDN or object storage. The narration is a synthetic voice. The music is CC0 ("The Lucky Ticket" by Antenalosmusic). The owner confirmed the sound effects are fine to use.
+
+**Guide name.** The PDF is now "Right fit, right time, right person", the title shown on the cover in the video.
 
 **Rollback.** No migrations. Revert the commit.

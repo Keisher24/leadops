@@ -205,7 +205,9 @@ export default async function FunnelLandingPage({ params }: PageProps<"/f/[slug]
       <section className="border-t bg-muted/40">
         <div className="mx-auto flex w-full max-w-6xl flex-col items-start gap-4 px-4 py-12 md:flex-row md:items-center md:justify-between md:px-6">
           <div className="flex flex-col gap-1">
-            <h2 className="text-xl font-semibold tracking-tight">Get the Qualified Lead Playbook</h2>
+            <h2 className="text-xl font-semibold tracking-tight">
+              Get “Right fit, right time, right person”
+            </h2>
             <p className="text-sm text-muted-foreground">Free, five pages, delivered instantly.</p>
           </div>
           <Link href={applyHref} className={cta}>

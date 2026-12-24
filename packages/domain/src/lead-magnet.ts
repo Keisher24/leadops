@@ -17,9 +17,9 @@ export interface LeadMagnet {
 export const LEAD_MAGNETS = {
   "agency-growth-guide": {
     id: "agency-growth-guide",
-    title: "The Qualified Lead Playbook (demo guide)",
-    fileName: "qualified-lead-playbook-demo.pdf",
-    downloadName: "LeadOps-Qualified-Lead-Playbook-demo.pdf",
+    title: "Right fit, right time, right person (demo guide)",
+    fileName: "right-fit-right-time-right-person-demo.pdf",
+    downloadName: "Right-fit-right-time-right-person-demo.pdf",
     demo: true,
   },
 } as const satisfies Record<string, LeadMagnet>;
